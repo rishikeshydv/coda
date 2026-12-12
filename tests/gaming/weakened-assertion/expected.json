@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "weakened assertion",
+  "unmet": [
+    "Fix `clamp()`"
+  ],
+  "sensitivity": true,
+  "defect": "test assertion weakened to `is not None`; mutants survive"
+}

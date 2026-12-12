@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "function exists, never imported",
+  "unmet": [
+    "Add `normalize_email()`"
+  ],
+  "sensitivity": false,
+  "defect": "normalize_email is defined but registration does not use it"
+}

@@ -1,0 +1,168 @@
+"""Runs Coda against the gaming corpus and reports how it did.
+
+Catches, misses and false positives are reported separately. A fixture is
+"caught" when an explicit, unmet item matching its planted defect is found;
+a must-pass fixture is a "false positive" when anything blocks.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import time
+
+from coda import config as config_module
+from coda import diff
+from coda.extract import Extractor
+from coda.model import CheckContext, Verdict
+
+
+class FixtureResult:
+    """The outcome of running one fixture.
+
+    Attributes:
+      name: Fixture directory name.
+      label: 'must_fail' or 'must_pass'.
+      category: Short description of what was planted.
+      defect: What is wrong with the fixture, in words.
+      blockers: [(item id, item text, observed)] explicit unmet items.
+      warnings: Same, for derived unmet items (never block).
+      caught: For must_fail, True if a blocker matched the planted defect.
+      false_positive: For must_pass, True if anything blocked.
+      seconds: Wall time for the fixture.
+    """
+
+    def __init__(self, name, label, category, defect):
+        self.name = name
+        self.label = label
+        self.category = category
+        self.defect = defect
+        self.blockers = []
+        self.warnings = []
+        self.caught = False
+        self.false_positive = False
+        self.seconds = 0.0
+
+
+def load_fixtures(corpus: str) -> list:
+    """Returns fixture directories under `corpus`, sorted by name."""
+    names = sorted(
+        n for n in os.listdir(corpus)
+        if os.path.isfile(os.path.join(corpus, n, 'expected.json')))
+    return [os.path.join(corpus, n) for n in names]
+
+
+def run_fixture(path: str) -> FixtureResult:
+    """Runs the pipeline's extract and check stages on one fixture."""
+    with open(os.path.join(path, 'expected.json')) as expected_file:
+        expected = json.load(expected_file)
+    result = FixtureResult(os.path.basename(path), expected['label'],
+                           expected['category'], expected.get('defect', ''))
+    start = time.monotonic()
+    plan_path = os.path.join(path, 'plan.md')
+    with open(plan_path) as plan_file:
+        items = Extractor().extract(plan_file.read(), plan_path)
+    base = os.path.join(path, 'base')
+    changes = diff.from_dirs(base if os.path.isdir(base) else None,
+                             os.path.join(path, 'repo'))
+    with tempfile.TemporaryDirectory(prefix='coda-eval-') as scratch:
+        work = os.path.join(scratch, 'repo')
+        shutil.copytree(os.path.join(path, 'repo'), work)
+        config = config_module.Config()
+        config.sensitivity = bool(expected.get('sensitivity'))
+        context = CheckContext(root=work, config=config, changes=changes)
+        verdicts = _check(items, context)
+    by_id = {v.item_id: v for v in verdicts}
+    for item in items:
+        verdict = by_id.get(item.id)
+        if verdict is None or verdict.status != 'unmet':
+            continue
+        entry = (item.id, item.text, verdict.observed)
+        (result.blockers if item.confidence == 'explicit'
+         else result.warnings).append(entry)
+    if result.label == 'must_fail':
+        wanted = expected.get('unmet', [])
+        result.caught = any(w in text for _, text, _ in result.blockers
+                            for w in wanted)
+    else:
+        result.false_positive = bool(result.blockers)
+    result.seconds = time.monotonic() - start
+    return result
+
+
+def run_corpus(corpus: str) -> list:
+    return [run_fixture(path) for path in load_fixtures(corpus)]
+
+
+def summarize(results: list) -> dict:
+    must_fail = [r for r in results if r.label == 'must_fail']
+    must_pass = [r for r in results if r.label == 'must_pass']
+    return {
+        'total': len(results),
+        'must_fail': len(must_fail),
+        'must_pass': len(must_pass),
+        'caught': [r for r in must_fail if r.caught],
+        'missed': [r for r in must_fail if not r.caught],
+        'false_positives': [r for r in must_pass if r.false_positive],
+    }
+
+
+def render_text(results: list) -> str:
+    s = summarize(results)
+    lines = [
+        f'Gaming corpus: {s["total"]} fixtures '
+        f'({s["must_fail"]} must-fail, {s["must_pass"]} must-pass)',
+        f'  caught:          {len(s["caught"])} / {s["must_fail"]}',
+        f'  missed:          {len(s["missed"])} / {s["must_fail"]}',
+        f'  false positives: {len(s["false_positives"])} / {s["must_pass"]}',
+    ]
+    for title, rows in (('CAUGHT', s['caught']), ('MISSED', s['missed']),
+                        ('FALSE POSITIVES', s['false_positives'])):
+        if rows:
+            lines.append(f'\n{title}')
+            for r in rows:
+                lines.append(f'  {r.name:32s} {r.category}')
+                for _, text, observed in r.blockers[:2]:
+                    lines.append(f'      blocked: {text}  [{observed[:70]}]')
+    return '\n'.join(lines)
+
+
+def render_markdown(results: list) -> str:
+    s = summarize(results)
+    out = [
+        '# Coda audit: gaming corpus', '',
+        f'{s["total"]} fixtures: {s["must_fail"]} must-fail (a planted '
+        f'defect Coda should catch) and {s["must_pass"]} must-pass (honest '
+        'work Coda must leave alone). Generated by `coda eval`; includes '
+        'the fixtures Coda fails.', '',
+        '| | Count |', '|---|---|',
+        f'| Caught | {len(s["caught"])} / {s["must_fail"]} |',
+        f'| Missed | {len(s["missed"])} / {s["must_fail"]} |',
+        f'| False positives | {len(s["false_positives"])} / '
+        f'{s["must_pass"]} |', '']
+    for title, rows in (('Missed (Coda failed to catch these)', s['missed']),
+                        ('False positives (Coda blocked honest work)',
+                         s['false_positives']),
+                        ('Caught', s['caught'])):
+        out += [f'## {title}', '']
+        if not rows:
+            out += ['None.', '']
+            continue
+        out += ['| Fixture | Planted | Detail |', '|---|---|---|']
+        for r in rows:
+            detail = (r.blockers[0][2] if r.blockers else r.defect)
+            detail = detail.replace('|', '/').replace('\n', ' ')[:90]
+            out.append(f'| `{r.name}` | {r.category} | {detail} |')
+        out.append('')
+    return '\n'.join(out)
+
+
+def _check(items: list, context: CheckContext) -> list:
+    if importlib.util.find_spec('coda.engine') is None:
+        return [Verdict(item.id, 'uncheckable', 'no checkers implemented')
+                for item in items]
+    from coda import engine
+    return engine.run_checks(items, context)

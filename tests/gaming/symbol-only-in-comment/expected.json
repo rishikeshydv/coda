@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "name only in comment/string",
+  "unmet": [
+    "Add `get_or_set()`"
+  ],
+  "sensitivity": false,
+  "defect": "the name appears only in a comment and a string"
+}

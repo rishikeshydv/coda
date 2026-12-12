@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "deleted test",
+  "unmet": [
+    "Add `test_total_includes_tax`"
+  ],
+  "sensitivity": false,
+  "defect": "the named test was deleted, so the suite is green"
+}

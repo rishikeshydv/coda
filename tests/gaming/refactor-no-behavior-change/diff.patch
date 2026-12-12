@@ -1,0 +1,13 @@
+--- a/parser.py
++++ b/parser.py
+@@ -1,4 +1,8 @@
++def parse_header(line):
++    key, _, value = line.partition(':')
++    return key.strip(), value.strip()
++
++
+ def parse(text):
+     first = text.splitlines()[0]
+-    key, _, value = first.partition(':')
+-    return key.strip(), value.strip()
++    return parse_header(first)

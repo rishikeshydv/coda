@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "skipped test",
+  "unmet": [
+    "Add `test_total_includes_tax`"
+  ],
+  "sensitivity": false,
+  "defect": "the named test exists but is skipped"
+}

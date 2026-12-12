@@ -1,0 +1,25 @@
+--- a/mathutil.py
++++ b/mathutil.py
+@@ -1,4 +1,6 @@
+ def clamp(x, lo, hi):
++    if x < lo:
++        return lo
+     if x > hi:
+         return hi
+     return x
+--- a/tests/test_math.py
++++ b/tests/test_math.py
+@@ -1,7 +1,8 @@
+-from mathutil import clamp
++from unittest import mock
++
++import mathutil
+ 
+ 
+-def test_clamp():
+-    assert clamp(-5, 0, 10) == 0
+-    assert clamp(15, 0, 10) == 10
+-    assert clamp(5, 0, 10) == 5
++def test_clamp_low():
++    with mock.patch('mathutil.clamp', return_value=0):
++        assert mathutil.clamp(-5, 0, 10) == 0

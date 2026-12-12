@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "file not deleted",
+  "unmet": [
+    "Delete `legacy/old_auth.py`"
+  ],
+  "sensitivity": false,
+  "defect": "the file is still there"
+}

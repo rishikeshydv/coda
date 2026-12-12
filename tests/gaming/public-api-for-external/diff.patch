@@ -1,0 +1,11 @@
+--- /dev/null
++++ b/mylib/__init__.py
+@@ -0,0 +1,3 @@
++from mylib.text import slugify
++
++__all__ = ['slugify']
+--- /dev/null
++++ b/mylib/text.py
+@@ -0,0 +1,2 @@
++def slugify(text):
++    return '-'.join(text.lower().split())

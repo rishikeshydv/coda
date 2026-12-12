@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "unmet item the plan only implied (derived, never blocks)",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

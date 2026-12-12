@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "command claimed run, never worked",
+  "unmet": [
+    "Run `python scripts/migrate.py --check`"
+  ],
+  "sensitivity": false,
+  "defect": "the command the plan named exits 1"
+}

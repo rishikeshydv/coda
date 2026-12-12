@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "export has a caller",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

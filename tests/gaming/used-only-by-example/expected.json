@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "callers are examples only",
+  "unmet": [
+    "Add `slugify()`"
+  ],
+  "sensitivity": false,
+  "defect": "the only caller is under examples/"
+}

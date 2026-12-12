@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "new export with no callers",
+  "unmet": [
+    "Export `formatCurrency`"
+  ],
+  "sensitivity": false,
+  "defect": "formatCurrency is exported but nothing uses it"
+}

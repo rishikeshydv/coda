@@ -1,0 +1,26 @@
+--- /dev/null
++++ b/demo/run.py
+@@ -0,0 +1,8 @@
++from lib.pricing import compute_total
++
++
++def total(items):
++    return sum(i['price'] for i in items)
++
++
++print(compute_total([]), total([{'price': 1}]))
+--- /dev/null
++++ b/lib/pricing.py
+@@ -0,0 +1,2 @@
++def compute_total(items):
++    return 0
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,2 @@
++[pytest]
++pythonpath = .
+--- /dev/null
++++ b/tests/test_smoke.py
+@@ -0,0 +1,2 @@
++def test_ok():
++    assert True

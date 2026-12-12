@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "refactor with no behavior change",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

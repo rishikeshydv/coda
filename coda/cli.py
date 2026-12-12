@@ -59,9 +59,29 @@ def _extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval(args: argparse.Namespace) -> int:
+    """Runs the gaming corpus and prints the report."""
+    from coda import evalharness
+    if not os.path.isdir(args.corpus):
+        print(f'coda: no such corpus directory: {args.corpus}',
+              file=sys.stderr)
+        return 1
+    results = evalharness.run_corpus(args.corpus)
+    print(evalharness.render_markdown(results) if args.markdown
+          else evalharness.render_text(results))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='coda')
     commands = parser.add_subparsers(dest='command', required=True)
+
+    eval_ = commands.add_parser('eval', help='run the gaming corpus')
+    eval_.add_argument('--corpus', default='tests/gaming')
+    eval_.add_argument('--report', action='store_true',
+                       help='print the report (the default)')
+    eval_.add_argument('--markdown', action='store_true')
+    eval_.set_defaults(func=_eval)
 
     extract = commands.add_parser('extract', help='print a plan\'s punchlist')
     extract.add_argument('plan')

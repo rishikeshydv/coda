@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "name in a comment and in real code",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

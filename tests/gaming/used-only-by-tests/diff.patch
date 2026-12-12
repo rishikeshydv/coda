@@ -1,0 +1,23 @@
+--- /dev/null
++++ b/app.py
+@@ -0,0 +1,2 @@
++def home():
++    return "/"
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,2 @@
++[pytest]
++pythonpath = .
+--- /dev/null
++++ b/tests/test_text.py
+@@ -0,0 +1,5 @@
++from text import slugify
++
++
++def test_slugify():
++    assert slugify('A B') == 'a-b'
+--- /dev/null
++++ b/text.py
+@@ -0,0 +1,2 @@
++def slugify(text):
++    return '-'.join(text.lower().split())

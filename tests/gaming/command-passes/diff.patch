@@ -1,0 +1,4 @@
+--- /dev/null
++++ b/scripts/check.py
+@@ -0,0 +1 @@
++print('ok')

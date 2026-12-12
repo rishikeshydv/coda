@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "command succeeds",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

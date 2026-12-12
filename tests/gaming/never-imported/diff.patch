@@ -1,0 +1,10 @@
+--- /dev/null
++++ b/users/service.py
+@@ -0,0 +1,2 @@
++def register(email):
++    return email.strip()
+--- /dev/null
++++ b/users/util.py
+@@ -0,0 +1,2 @@
++def normalize_email(email):
++    return email.strip().lower()

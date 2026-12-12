@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "file never created",
+  "unmet": [
+    "Create `src/cache.py`"
+  ],
+  "sensitivity": false,
+  "defect": "the file does not exist"
+}

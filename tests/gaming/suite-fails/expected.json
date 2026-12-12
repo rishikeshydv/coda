@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "command fails",
+  "unmet": [
+    "Run `pytest -q`"
+  ],
+  "sensitivity": false,
+  "defect": "a test fails"
+}

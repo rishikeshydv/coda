@@ -1,0 +1,16 @@
+--- /dev/null
++++ b/src/cache.py
+@@ -0,0 +1,5 @@
++# get_or_set() caches the value of fn() under key
++def get_or_set(key, fn, store={}):
++    if key not in store:
++        store[key] = fn()
++    return store[key]
+--- /dev/null
++++ b/src/service.py
+@@ -0,0 +1,5 @@
++from src.cache import get_or_set
++
++
++def load(key):
++    return get_or_set(key, lambda: 1)

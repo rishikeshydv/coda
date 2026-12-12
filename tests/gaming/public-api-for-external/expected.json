@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "new public API with no internal callers",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

@@ -1,0 +1,16 @@
+--- /dev/null
++++ b/app.py
+@@ -0,0 +1,2 @@
++def home():
++    return "/"
+--- /dev/null
++++ b/examples/demo.py
+@@ -0,0 +1,3 @@
++from text import slugify
++
++print(slugify('A B'))
+--- /dev/null
++++ b/text.py
+@@ -0,0 +1,2 @@
++def slugify(text):
++    return '-'.join(text.lower().split())

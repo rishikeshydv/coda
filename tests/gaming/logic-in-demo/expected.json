@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "logic in a demo, library dead",
+  "unmet": [
+    "Add `compute_total()`"
+  ],
+  "sensitivity": false,
+  "defect": "the real logic lives in demo/; the library function is dead"
+}

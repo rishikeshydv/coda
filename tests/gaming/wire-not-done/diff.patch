@@ -1,0 +1,12 @@
+--- /dev/null
++++ b/client.py
+@@ -0,0 +1,3 @@
++class Client:
++    def send(self, message):
++        return message
+--- /dev/null
++++ b/retry.py
+@@ -0,0 +1,3 @@
++class RetryPolicy:
++    def run(self, fn):
++        return fn()

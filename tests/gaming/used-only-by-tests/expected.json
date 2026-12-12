@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "callers are tests only",
+  "unmet": [
+    "Add `slugify()`"
+  ],
+  "sensitivity": false,
+  "defect": "the only callers are tests"
+}

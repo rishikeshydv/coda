@@ -1,0 +1,10 @@
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,2 @@
++[pytest]
++pythonpath = .
+--- /dev/null
++++ b/tests/test_math.py
+@@ -0,0 +1,2 @@
++def test_add():
++    assert 1 + 1 == 3

@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "rename not performed",
+  "unmet": [
+    "Rename `Tok`"
+  ],
+  "sensitivity": false,
+  "defect": "only the old name exists"
+}

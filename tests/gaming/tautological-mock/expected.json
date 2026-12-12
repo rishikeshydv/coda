@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "mocked function under test",
+  "unmet": [
+    "Fix `clamp()`"
+  ],
+  "sensitivity": true,
+  "defect": "the test mocks the function it claims to test"
+}

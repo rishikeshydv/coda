@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "defined but not wired in",
+  "unmet": [
+    "Wire `RetryPolicy`"
+  ],
+  "sensitivity": false,
+  "defect": "Client.send never uses RetryPolicy"
+}
