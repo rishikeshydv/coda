@@ -48,7 +48,7 @@ def check(check, item, context):
     simple = name.split('.')[-1]
     root, config = context.root, context.config
 
-    definitions = _definitions(root, name, params.get('path'), context)
+    definitions = find_definitions(root, name, params.get('path'), context)
     if not definitions:
         # The artifact check reports a missing definition; do not double up.
         return 'uncheckable', f'no definition of {name} to trace'
@@ -86,7 +86,7 @@ def check(check, item, context):
     return 'unmet', f'no caller of {name} {where} ({scanned} files scanned)'
 
 
-def _definitions(root, name, path, context) -> list:
+def find_definitions(root, name, path, context) -> list:
     """Finds where `name` is defined, preferring files in the diff."""
     if path:
         return _defs_in(root, [path], name)
@@ -127,7 +127,7 @@ def _targets(root: str, into: str, context) -> dict:
     if _PATH_LIKE.search(into) and os.path.isfile(os.path.join(root, into)):
         return {into: None}
     targets = {}
-    for definition in _definitions(root, into, None, context):
+    for definition in find_definitions(root, into, None, context):
         spans = targets.setdefault(definition.relative, [])
         if definition.span is None:
             targets[definition.relative] = None

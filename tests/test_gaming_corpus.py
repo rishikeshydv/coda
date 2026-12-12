@@ -101,6 +101,7 @@ _MUST_CATCH = {
     'reachability': {'logic-in-demo', 'never-imported', 'export-no-callers-ts',
                      'used-only-by-tests', 'used-only-by-example',
                      'wire-not-done'},
+    'sensitivity': {'weakened-assertion', 'tautological-mock'},
 }
 
 
