@@ -1,10 +1,12 @@
-"""Tests for the Milestone 0 launcher (bin/coda-hook)."""
+"""Tests for the hook launcher (bin/coda-hook) and its entry point."""
 
 import json
 import os
 import pathlib
+import statistics
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -14,14 +16,30 @@ _MAIN = _ROOT / 'bin' / 'coda_hook_main.py'
 _FIXTURE = _ROOT / 'tests' / 'fixtures' / 'stop_payload.json'
 
 
-def _run(stdin, tmp_path, debug=False):
-    env = {**os.environ, 'CODA_HOME': str(tmp_path)}
+def _payload(message):
+    return json.dumps({
+        'session_id': 't1',
+        'cwd': '/tmp',
+        'hook_event_name': 'Stop',
+        'stop_hook_active': False,
+        'last_assistant_message': message,
+    })
+
+
+def _run(stdin, tmp_path, debug=False, env_extra=None):
+    env = {**os.environ, 'CODA_HOME': str(tmp_path), **(env_extra or {})}
     env.pop('CODA_DEBUG', None)
     if debug:
         env['CODA_DEBUG'] = '1'
     return subprocess.run(
         [str(_LAUNCHER)], input=stdin, text=True, env=env,
         capture_output=True, timeout=30, check=False)
+
+
+def _log_entries(tmp_path, kind):
+    lines = (tmp_path / 'debug.log').read_text().splitlines()
+    entries = [json.loads(line) for line in lines]
+    return [entry for entry in entries if entry['kind'] == kind]
 
 
 def test_fixture_is_valid_json():
@@ -38,31 +56,50 @@ def test_launcher_is_executable():
     '{"truncated":',
     'not json at all',
     '[1, 2, 3]',
+    '{"session_id": 5}',
+    '{"session_id": "t1", "last_assistant_message": 7}',
+    _payload('I\'ve fixed it. All tests pass.'),
+    _payload('Which option do you prefer?'),
 ])
-def test_exits_zero_on_any_input(stdin, tmp_path):
+def test_exits_zero_and_silent_on_any_input(stdin, tmp_path):
     result = _run(stdin, tmp_path)
     assert result.returncode == 0
     assert result.stdout == ''
+    assert result.stderr == ''
 
 
-def test_silent_and_no_log_without_debug(tmp_path):
-    result = _run(_FIXTURE.read_text(), tmp_path)
-    assert result.returncode == 0
+def test_no_log_without_debug(tmp_path):
+    _run(_FIXTURE.read_text(), tmp_path)
     assert not (tmp_path / 'debug.log').exists()
 
 
 def test_debug_writes_payload_to_log(tmp_path):
-    result = _run(_FIXTURE.read_text(), tmp_path, debug=True)
-    assert result.returncode == 0
-    lines = (tmp_path / 'debug.log').read_text().splitlines()
-    assert json.loads(lines[-1])['payload']['session_id'] == 't1'
+    _run(_FIXTURE.read_text(), tmp_path, debug=True)
+    entry = _log_entries(tmp_path, 'payload')[-1]
+    assert entry['payload']['session_id'] == 't1'
 
 
 def test_debug_logs_malformed_payload_raw(tmp_path):
     _run('{"truncated":', tmp_path, debug=True)
-    entry = json.loads((tmp_path / 'debug.log').read_text().splitlines()[-1])
+    entry = _log_entries(tmp_path, 'payload')[-1]
     assert entry['payload'] is None
     assert entry['raw'] == '{"truncated":'
+    assert _log_entries(tmp_path, 'adapter')[-1]['event'] is None
+
+
+def test_debug_logs_no_claim_decision(tmp_path):
+    _run(_payload('Which option do you prefer?'), tmp_path, debug=True)
+    entry = _log_entries(tmp_path, 'prefilter')[-1]
+    assert entry['claimed'] is False
+    assert entry['matches'] == []
+
+
+def test_debug_logs_claim_decision_with_matches(tmp_path):
+    _run(_payload('I\'ve fixed the bug.'), tmp_path, debug=True)
+    entry = _log_entries(tmp_path, 'prefilter')[-1]
+    assert entry['claimed'] is True
+    assert entry['session_id'] == 't1'
+    assert entry['matches'] == ['first_person: I\'ve fixed']
 
 
 def test_unwritable_log_still_exits_zero(tmp_path):
@@ -72,12 +109,71 @@ def test_unwritable_log_still_exits_zero(tmp_path):
     assert result.returncode == 0
 
 
-def test_launcher_does_not_import_coda_package():
+def test_internal_error_is_logged_and_exits_zero(tmp_path):
+    broken_root = tmp_path / 'plugin'
+    (broken_root / 'bin').mkdir(parents=True)
+    (broken_root / 'bin' / 'coda_hook_main.py').write_text(
+        _MAIN.read_text())  # No `coda` package beside it: import fails.
+    env = {**os.environ, 'CODA_HOME': str(tmp_path / 'home'),
+           'CODA_DEBUG': '1'}
     result = subprocess.run(
-        [sys.executable, '-I', '-X', 'importtime', str(_MAIN)],
-        input='{}', text=True, capture_output=True, timeout=30, check=False)
-    imported = [line for line in result.stderr.splitlines()
-                if line.rstrip().endswith('coda')
-                or '| coda.' in line]
+        [sys.executable, '-I', str(broken_root / 'bin' / 'coda_hook_main.py')],
+        input='{}', text=True, env=env, capture_output=True, timeout=30,
+        check=False)
     assert result.returncode == 0
-    assert imported == []
+    errors = _log_entries(tmp_path / 'home', 'error')
+    assert 'ModuleNotFoundError' in errors[-1]['traceback']
+
+
+def test_old_interpreter_falls_through_to_the_next_candidate(tmp_path):
+    shim_dir = tmp_path / 'shims'
+    shim_dir.mkdir()
+    old = shim_dir / 'python3'
+    old.write_text('#!/bin/sh\nexit 77\n')
+    old.chmod(0o755)
+    new = shim_dir / 'python'
+    new.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    new.chmod(0o755)
+    path = f'{shim_dir}{os.pathsep}/usr/bin{os.pathsep}/bin'
+    result = _run(_payload('I\'ve fixed it.'), tmp_path, debug=True,
+                  env_extra={'PATH': path})
+    assert result.returncode == 0
+    assert _log_entries(tmp_path, 'prefilter')[-1]['claimed'] is True
+
+
+def test_no_interpreter_at_all_exits_zero(tmp_path):
+    shim_dir = tmp_path / 'empty'
+    shim_dir.mkdir()
+    result = _run('{}', tmp_path, env_extra={'PATH': str(shim_dir)})
+    assert result.returncode == 0
+
+
+def test_no_claim_stop_imports_no_later_stage_modules():
+    code = (
+        'import runpy, sys, io\n'
+        f'sys.stdin = io.StringIO({_payload("Which option?")!r})\n'
+        f'ns = runpy.run_path({str(_MAIN)!r}, run_name="not_main")\n'
+        'assert ns["main"]() == 0\n'
+        'late = [m for m in sys.modules if m.startswith(("coda.plan", '
+        '"coda.extract", "coda.checkers", "coda.engine", "coda.report"))]\n'
+        'assert not late, late\n'
+        'assert "coda.prefilter" in sys.modules\n')
+    result = subprocess.run([sys.executable, '-I', '-c', code],
+                            capture_output=True, text=True, timeout=30,
+                            check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def test_no_claim_stop_median_wall_time_under_80ms(tmp_path):
+    stdin = _payload('Which option do you prefer?')
+    medians = []
+    for _ in range(3):  # Best of three batches, to ride out a busy machine.
+        durations = []
+        for _ in range(15):
+            start = time.perf_counter()
+            _run(stdin, tmp_path)
+            durations.append((time.perf_counter() - start) * 1000)
+        medians.append(statistics.median(durations))
+    print('\nno-claim stop median per batch (ms): '
+          + ', '.join(f'{m:.0f}' for m in medians))
+    assert min(medians) < 80

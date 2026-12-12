@@ -1,56 +1,99 @@
 """Entry point for the Coda Stop hook.
 
-Milestone 0: read the hook payload from stdin and, when CODA_DEBUG=1, log it.
-This file must stay stdlib-only and must not import the `coda` package; later
-milestones import it lazily, only after the prefilter says there is work to do.
+Pipeline so far: read the payload, normalize it through the host adapter,
+run the prefilter. A stop with no completion claim ends here, before any
+plan, extraction or check module is imported. A stop with a claim also ends
+here for now, because there is nothing to check yet.
+
+Only the standard library may be imported at module level. The `coda`
+package is imported inside `main`, after the Python version check.
 """
 
-from __future__ import annotations
-
-import datetime
-import json
-import os
-import pathlib
 import sys
 
+if sys.version_info < (3, 9):
+    sys.exit(77)  # Tells bin/coda-hook to try the next interpreter.
+
+import json
+import os
+
+# Startup time is the budget on a no-claim stop (median < 80 ms), so heavy
+# stdlib modules (datetime, pathlib, traceback) are imported only on the
+# debug path, and dataclasses are avoided on the hook path altogether.
 _MAX_PAYLOAD_BYTES = 1024 * 1024
 _DEBUG_ENV = 'CODA_DEBUG'
 _HOME_ENV = 'CODA_HOME'
+_PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 
-def _log_path() -> pathlib.Path:
+def _debug_enabled() -> bool:
+    return os.environ.get(_DEBUG_ENV) == '1'
+
+
+def _log_path() -> str:
     """Returns the debug log location, honoring CODA_HOME."""
-    home = os.environ.get(_HOME_ENV)
-    base = pathlib.Path(home) if home else pathlib.Path.home() / '.coda'
-    return base / 'debug.log'
+    base = (os.environ.get(_HOME_ENV)
+            or os.path.join(os.path.expanduser('~'), '.coda'))
+    return os.path.join(base, 'debug.log')
 
 
-def _write_debug_log(raw_payload: str) -> None:
-    """Appends the received payload to the debug log as one JSON line."""
+def _debug_log(kind: str, **fields: object) -> None:
+    """Appends one JSON line to the debug log when CODA_DEBUG=1."""
+    if not _debug_enabled():
+        return
+    import datetime
     path = _log_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    entry = {
+        'ts': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'kind': kind,
+        **fields,
+    }
+    with open(path, 'a', encoding='utf-8') as log_file:
+        log_file.write(json.dumps(entry) + '\n')
+
+
+def _log_payload(raw_payload: str) -> None:
     try:
         payload = json.loads(raw_payload)
     except ValueError:
         payload = None
-    entry = {
-        'ts': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        'payload': payload,
-        'raw': raw_payload if payload is None else None,
-    }
-    with path.open('a', encoding='utf-8') as log_file:
-        log_file.write(json.dumps(entry) + '\n')
+    _debug_log('payload', payload=payload,
+               raw=raw_payload if payload is None else None)
+
+
+def _run() -> None:
+    sys.path.insert(0, _PLUGIN_ROOT)
+    from coda import prefilter
+    from coda.adapters import claude_code
+
+    raw_payload = sys.stdin.read(_MAX_PAYLOAD_BYTES)
+    _log_payload(raw_payload)
+
+    event = claude_code.parse_stop_event(raw_payload)
+    if event is None:
+        _debug_log('adapter', event=None)
+        return
+
+    decision = prefilter.scan(event.last_message)
+    _debug_log('prefilter', session_id=event.session_id,
+               claimed=decision.claimed, matches=list(decision.matches))
+    if not decision.claimed:
+        return
+    # Later milestones continue here: plan resolution, checks, report.
 
 
 def main() -> int:
     """Runs the hook. Always returns 0 so Coda never blocks a session."""
     try:
-        raw_payload = sys.stdin.read(_MAX_PAYLOAD_BYTES)
-        if os.environ.get(_DEBUG_ENV) == '1':
-            _write_debug_log(raw_payload)
+        _run()
     except Exception:  # pylint: disable=broad-except
         # Isolation boundary: Coda's own bugs must not reach the host.
-        pass
+        try:
+            import traceback
+            _debug_log('error', traceback=traceback.format_exc())
+        except Exception:  # pylint: disable=broad-except
+            pass
     return 0
 
 

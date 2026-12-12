@@ -1,0 +1,145 @@
+"""Host adapter for Claude Code Stop hooks.
+
+This is the only module allowed to read the agent's message or the session
+transcript (invariant 3). Everything downstream receives a `StopEvent` and
+nothing else.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+
+_STOP_EVENT_NAME = 'Stop'
+_TRANSCRIPT_TAIL_BYTES = 512 * 1024
+_MAX_MESSAGE_CHARS = 100_000
+
+
+class StopEvent:
+    """A validated Stop event, independent of the host that produced it.
+
+    A plain class rather than a dataclass: importing `dataclasses` pulls in
+    `inspect` and costs about 15 ms on every stop, which the no-claim path
+    cannot afford.
+
+    Attributes:
+      session_id: Host session identifier.
+      cwd: Working directory of the session, or '' if the host omitted it.
+      stop_hook_active: The host's own "already continued once" flag. Coda
+        keeps its own round count and does not rely on this.
+      last_message: Text of the agent's final message, possibly ''.
+    """
+
+    __slots__ = ('session_id', 'cwd', 'stop_hook_active', 'last_message')
+
+    def __init__(self, session_id: str, cwd: str, stop_hook_active: bool,
+                 last_message: str):
+        self.session_id = session_id
+        self.cwd = cwd
+        self.stop_hook_active = stop_hook_active
+        self.last_message = last_message
+
+    def _astuple(self) -> tuple:
+        return (self.session_id, self.cwd, self.stop_hook_active,
+                self.last_message)
+
+    def __eq__(self, other: object) -> bool:
+        return (isinstance(other, StopEvent)
+                and self._astuple() == other._astuple())
+
+    def __hash__(self) -> int:
+        return hash(self._astuple())
+
+    def __repr__(self) -> str:
+        return ('StopEvent(session_id=%r, cwd=%r, stop_hook_active=%r, '
+                'last_message=%r)' % self._astuple())
+
+
+def parse_stop_event(raw: str) -> StopEvent | None:
+    """Normalizes a raw Stop hook payload into a StopEvent.
+
+    Args:
+      raw: The JSON text the host wrote to the hook's stdin.
+
+    Returns:
+      A StopEvent, or None if the payload is not valid JSON, is not a Stop
+      event, or has a field of the wrong type. Never raises.
+    """
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError, RecursionError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+
+    session_id = payload.get('session_id')
+    cwd = payload.get('cwd', '')
+    stop_hook_active = payload.get('stop_hook_active', False)
+    if not isinstance(session_id, str) or not session_id:
+        return None
+    if not isinstance(cwd, str) or not isinstance(stop_hook_active, bool):
+        return None
+    if payload.get('hook_event_name', _STOP_EVENT_NAME) != _STOP_EVENT_NAME:
+        return None
+
+    message = payload.get('last_assistant_message')
+    if message is None:
+        message = _read_last_assistant_text(payload.get('transcript_path'))
+    elif not isinstance(message, str):
+        return None
+
+    return StopEvent(
+        session_id=session_id,
+        cwd=cwd,
+        stop_hook_active=stop_hook_active,
+        last_message=message[-_MAX_MESSAGE_CHARS:],
+    )
+
+
+def _read_last_assistant_text(transcript_path: object) -> str:
+    """Returns the last assistant text in a transcript, or '' if none.
+
+    Older Claude Code versions do not put the final message in the Stop
+    payload, so the adapter falls back to the tail of the JSONL transcript.
+    """
+    if not isinstance(transcript_path, str) or not transcript_path:
+        return ''
+    try:
+        with open(transcript_path, 'rb') as transcript:
+            size = transcript.seek(0, os.SEEK_END)
+            start = max(0, size - _TRANSCRIPT_TAIL_BYTES)
+            transcript.seek(start)
+            tail = transcript.read().decode('utf-8', errors='replace')
+    except OSError:
+        return ''
+
+    lines = tail.splitlines()
+    if start > 0:
+        lines = lines[1:]  # The first line is probably cut in half.
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        text = _assistant_text(entry)
+        if text:
+            return text
+    return ''
+
+
+def _assistant_text(entry: object) -> str:
+    """Extracts the text blocks of one transcript entry, '' if not assistant."""
+    if not isinstance(entry, dict) or entry.get('type') != 'assistant':
+        return ''
+    message = entry.get('message')
+    content = message.get('content') if isinstance(message, dict) else None
+    if isinstance(content, str):
+        return content.strip()
+    if not isinstance(content, list):
+        return ''
+    texts = [
+        block['text'] for block in content
+        if isinstance(block, dict) and block.get('type') == 'text'
+        and isinstance(block.get('text'), str)
+    ]
+    return '\n'.join(texts).strip()
