@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -44,9 +45,27 @@ def _doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _extract(args: argparse.Namespace) -> int:
+    """Prints the punchlist for a plan file as JSON."""
+    from coda.extract import Extractor
+    try:
+        with open(args.plan, 'r', encoding='utf-8') as plan:
+            text = plan.read()
+    except OSError as error:
+        print(f'coda: cannot read {args.plan}: {error}', file=sys.stderr)
+        return 1
+    items = Extractor().extract(text, args.plan)
+    print(json.dumps([item.to_dict() for item in items], indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='coda')
     commands = parser.add_subparsers(dest='command', required=True)
+
+    extract = commands.add_parser('extract', help='print a plan\'s punchlist')
+    extract.add_argument('plan')
+    extract.set_defaults(func=_extract)
 
     doctor = commands.add_parser('doctor', help='show what Coda would use')
     doctor.add_argument('--cwd', default=os.getcwd())

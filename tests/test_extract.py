@@ -1,0 +1,195 @@
+"""Tests for punchlist extraction."""
+
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+import pytest
+
+from coda.extract import Extractor, rules, validate_item
+from coda.model import Check, PunchlistItem
+
+_PLANS = pathlib.Path(__file__).parent / 'fixtures' / 'plans'
+_EXPECTED = json.loads((_PLANS / 'expected.json').read_text())
+_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def _kinds(item):
+    return sorted(check.kind for check in item.checks)
+
+
+def _extract(name):
+    return Extractor().extract((_PLANS / f'{name}.md').read_text(),
+                               str(_PLANS / f'{name}.md'))
+
+
+def _compare(name):
+    items = _extract(name)
+    expected = {(e['text'], tuple(e['kinds'])) for e in _EXPECTED[name]}
+    got = {(i.text, tuple(_kinds(i))) for i in items}
+    found = expected & got
+    missed = expected - got
+    invented = {(text, kinds) for text, kinds in got - expected if kinds}
+    return found, missed, invented, items
+
+
+def test_corpus_has_at_least_15_labelled_plans():
+    names = {p.stem for p in _PLANS.glob('*.md')}
+    assert len(names) >= 15
+    assert names == set(_EXPECTED)
+
+
+def test_corpus_found_missed_invented_report(capsys):
+    totals = [0, 0, 0]
+    rows = []
+    for name in sorted(_EXPECTED):
+        found, missed, invented, _ = _compare(name)
+        rows.append((name, len(found), len(missed), len(invented)))
+        totals = [totals[0] + len(found), totals[1] + len(missed),
+                  totals[2] + len(invented)]
+        assert not missed, f'{name}: missed {missed}'
+        assert not invented, f'{name}: invented {invented}'
+    with capsys.disabled():
+        print('\nextraction corpus: plan / found / missed / invented')
+        for row in rows:
+            print('  %-20s %3d %3d %3d' % row)
+        print('  %-20s %3d %3d %3d' % ('TOTAL', *totals))
+    assert totals[2] == 0  # The critical metric: no invented items.
+
+
+@pytest.mark.parametrize('name', sorted(_EXPECTED))
+def test_item_text_is_verbatim_and_refs_point_at_the_line(name):
+    path = _PLANS / f'{name}.md'
+    lines = path.read_text().splitlines()
+    for item in _extract(name):
+        assert item.text in path.read_text()
+        file_part, _, line_number = item.source_ref.rpartition(':')
+        assert file_part == str(path)
+        assert item.text in lines[int(line_number) - 1]
+
+
+@pytest.mark.parametrize('name', sorted(_EXPECTED))
+def test_every_check_parameter_appears_in_the_item_text(name):
+    for item in _extract(name):
+        for check in item.checks:
+            for key in ('path', 'name', 'command', 'into'):
+                if key in check.params:
+                    assert check.params[key] in item.text
+
+
+def test_uncheckable_items_say_why_and_never_block():
+    items = _extract('vague-plan')
+    assert items
+    for item in items:
+        assert item.checks == []
+        assert item.uncheckable_reason
+        assert item.confidence == 'derived'
+
+
+def test_bare_file_path_is_derived_not_explicit():
+    items = rules.extract('- Add retry logic to src/client.py\n', 'p.md')
+    assert items[0].confidence == 'derived'
+    assert items[0].checks[0].params['path'] == 'src/client.py'
+
+
+def test_backticked_names_are_explicit():
+    items = rules.extract('- Add `retry()` to `a.py`\n', 'p.md')
+    assert items[0].confidence == 'explicit'
+
+
+def test_rule_fallback_is_deterministic_across_10_runs():
+    text = (_PLANS / 'retry-backoff.md').read_text()
+    runs = {json.dumps([i.to_dict() for i in rules.extract(text, 'p.md')])
+            for _ in range(10)}
+    assert len(runs) == 1
+
+
+class _CountingModel:
+    def __init__(self, response):
+        self.calls = 0
+        self.response = response
+
+    def extract(self, text):
+        self.calls += 1
+        return self.response
+
+
+def test_second_extraction_of_the_same_plan_makes_no_model_call():
+    text = '- Add `retry()` to `a.py`\n'
+    model = _CountingModel([{
+        'text': 'Add `retry()` to `a.py`', 'confidence': 'explicit',
+        'checks': [{'kind': 'artifact',
+                    'params': {'kind': 'symbol', 'name': 'retry'}}]}])
+    extractor = Extractor(model=model)
+    first = extractor.extract(text, 'p.md')
+    second = extractor.extract(text, 'p.md')
+    assert model.calls == 1
+    assert [i.to_dict() for i in first] == [i.to_dict() for i in second]
+
+
+def test_changed_plan_is_extracted_again():
+    model = _CountingModel([])
+    extractor = Extractor(model=model)
+    extractor.extract('- Add `a()`\n', 'p.md')
+    extractor.extract('- Add `b()`\n', 'p.md')
+    assert model.calls == 2
+
+
+def test_model_cannot_invent_checks_the_text_does_not_support():
+    text = '- Add the retry helper\n'
+    model = _CountingModel([{
+        'text': 'Add the retry helper', 'confidence': 'explicit',
+        'checks': [{'kind': 'artifact',
+                    'params': {'kind': 'symbol', 'name': 'RetryHelper',
+                               'path': 'src/secret.py'}}]}])
+    items = Extractor(model=model).extract(text, 'p.md')
+    assert items[0].checks == []
+    assert items[0].confidence == 'derived'
+    assert items[0].uncheckable_reason
+
+
+def test_model_item_that_is_not_verbatim_is_dropped_and_rules_take_over():
+    text = '- Add `retry()` to `a.py`\n'
+    model = _CountingModel([{'text': 'Make retries great', 'checks': []}])
+    items = Extractor(model=model).extract(text, 'p.md')
+    assert items[0].text == 'Add `retry()` to `a.py`'
+
+
+def test_model_failure_degrades_to_rules():
+    class Broken:
+        def extract(self, text):
+            raise TimeoutError('model down')
+
+    items = Extractor(model=Broken()).extract('- Add `retry()` to `a.py`\n',
+                                              'p.md')
+    assert items and items[0].checks
+
+
+def test_validate_item_downgrades_unsupported_checks():
+    item = PunchlistItem('p1', 'Add the thing', 'p.md:1', 'explicit',
+                         [Check('artifact', {'name': 'NotInText'}),
+                          Check('bogus', {})])
+    assert validate_item(item).checks == []
+
+
+def test_coda_extract_command_prints_json():
+    result = subprocess.run(
+        [str(_ROOT / 'bin' / 'coda'), 'extract',
+         str(_PLANS / 'retry-backoff.md')],
+        capture_output=True, text=True, timeout=30, check=False)
+    assert result.returncode == 0, result.stderr
+    items = json.loads(result.stdout)
+    assert items[0]['text'].startswith('Add `RetryPolicy`')
+    assert {'id', 'text', 'source_ref', 'confidence', 'checks'} <= set(
+        items[0])
+
+
+def test_coda_extract_missing_file_fails_cleanly():
+    result = subprocess.run(
+        [sys.executable, '-m', 'coda', 'extract', '/no/such/plan.md'],
+        capture_output=True, text=True, timeout=30, check=False,
+        env={**os.environ, 'PYTHONPATH': str(_ROOT)})
+    assert result.returncode == 1
+    assert 'cannot read' in result.stderr

@@ -1,0 +1,80 @@
+{
+  "retry-backoff": [
+    {"text": "Add `RetryPolicy` to `src/client/retry.py` with exponential backoff", "kinds": ["artifact", "artifact", "reachability"]},
+    {"text": "Wire `RetryPolicy` into `Client.send` in `src/client/client.py`", "kinds": ["artifact", "artifact", "reachability"]},
+    {"text": "Add `test_backoff_doubles` in `tests/test_retry.py`", "kinds": ["artifact", "artifact"]},
+    {"text": "Run `pytest tests/test_retry.py` and confirm it passes", "kinds": ["execution"]},
+    {"text": "Update the README to explain the new behaviour", "kinds": []}
+  ],
+  "cli-flag": [
+    {"text": "Add a `--dry-run` option to `cli.py`", "kinds": ["artifact"]},
+    {"text": "Print the planned actions without executing them", "kinds": []},
+    {"text": "Run `python -m pytest -q` and check it is green", "kinds": ["execution"]}
+  ],
+  "checklist-style": [
+    {"text": "Create `src/cache.py`", "kinds": ["artifact"]},
+    {"text": "Add `get_or_set()` to `src/cache.py`", "kinds": ["artifact", "artifact", "reachability", "sensitivity"]},
+    {"text": "Document the TTL setting", "kinds": []},
+    {"text": "`ruff check .` is clean", "kinds": ["execution"]}
+  ],
+  "refactor-only": [
+    {"text": "Extract `parse_header()` out of `parser.py`", "kinds": ["artifact", "artifact"]},
+    {"text": "Rename `Tok` to `Token` in `lexer.py`", "kinds": ["artifact", "artifact"]},
+    {"text": "Behaviour must not change", "kinds": []}
+  ],
+  "remove-legacy": [
+    {"text": "Delete `legacy/old_auth.py`", "kinds": ["artifact"]},
+    {"text": "Remove `old_auth()` calls from `api.py`", "kinds": []},
+    {"text": "Check nothing else imports the legacy module", "kinds": []}
+  ],
+  "bugfix": [
+    {"text": "Fix the off-by-one in `paginate()` in `src/pager.py`", "kinds": ["artifact", "artifact", "sensitivity"]},
+    {"text": "Add a regression test `test_last_page_included` to `tests/test_pager.py`", "kinds": ["artifact", "artifact"]},
+    {"text": "Run `pytest tests/test_pager.py`", "kinds": ["execution"]}
+  ],
+  "ts-feature": [
+    {"text": "Export `formatCurrency` from `src/format.ts`", "kinds": ["artifact", "artifact", "reachability"]},
+    {"text": "Use `formatCurrency` in `src/cart.ts`", "kinds": ["artifact", "reachability"]},
+    {"text": "Run `npm test`", "kinds": ["execution"]}
+  ],
+  "migration": [
+    {"text": "Add `migrations/0005_add_index.sql`", "kinds": ["artifact"]},
+    {"text": "Run `python scripts/migrate.py --check`", "kinds": ["execution"]},
+    {"text": "Back up the database first", "kinds": []}
+  ],
+  "vague-plan": [
+    {"text": "Improve error messages", "kinds": []},
+    {"text": "Make the UI feel faster", "kinds": []},
+    {"text": "Clean up the code", "kinds": []},
+    {"text": "Think about observability", "kinds": []}
+  ],
+  "mixed-prose-code": [
+    {"text": "The `Config` object should be immutable", "kinds": []},
+    {"text": "Never log `api_key`", "kinds": []},
+    {"text": "Add `Config.freeze()`", "kinds": ["artifact", "reachability", "sensitivity"]}
+  ],
+  "nested-bullets": [
+    {"text": "Add `Scheduler` to `sched/core.py`", "kinds": ["artifact", "artifact", "reachability"]},
+    {"text": "Support `Scheduler.cancel()`", "kinds": ["artifact", "reachability", "sensitivity"]},
+    {"text": "Support priorities", "kinds": []},
+    {"text": "Add `tests/test_sched.py`", "kinds": ["artifact"]}
+  ],
+  "verification-fence": [
+    {"text": "Manually click through the signup form", "kinds": []},
+    {"text": "pytest tests/ -q", "kinds": ["execution"]},
+    {"text": "python scripts/smoke.py", "kinds": ["execution"]}
+  ],
+  "skip-sections": [
+    {"text": "Add `Foo()` to `foo.py`", "kinds": ["artifact", "artifact", "reachability", "sensitivity"]}
+  ],
+  "ticket-style": [
+    {"text": "`export_csv()` is added to `reports/export.py`", "kinds": ["artifact", "artifact", "reachability", "sensitivity"]},
+    {"text": "Running `pytest tests/test_export.py` passes", "kinds": ["execution"]},
+    {"text": "Column order matches the spec", "kinds": []}
+  ],
+  "risky-commands": [
+    {"text": "Run `rm -rf build/` to clean first", "kinds": ["execution"]},
+    {"text": "Run `curl https://example.com/health` and confirm it returns 200", "kinds": ["execution"]},
+    {"text": "Run `make test` and check it passes", "kinds": ["execution"]}
+  ]
+}
