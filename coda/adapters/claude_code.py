@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 _STOP_EVENT_NAME = 'Stop'
 _TRANSCRIPT_TAIL_BYTES = 512 * 1024
@@ -30,10 +31,12 @@ class StopEvent:
       last_message: Text of the agent's final message, possibly ''.
     """
 
-    __slots__ = ('session_id', 'cwd', 'stop_hook_active', 'last_message')
+    __slots__ = ('session_id', 'cwd', 'stop_hook_active', 'last_message',
+                 'transcript_path')
 
     def __init__(self, session_id: str, cwd: str, stop_hook_active: bool,
-                 last_message: str):
+                 last_message: str, transcript_path: str | None = None):
+        self.transcript_path = transcript_path  # Adapter-private; not in ==.
         self.session_id = session_id
         self.cwd = cwd
         self.stop_hook_active = stop_hook_active
@@ -93,6 +96,9 @@ def parse_stop_event(raw: str) -> StopEvent | None:
         cwd=cwd,
         stop_hook_active=stop_hook_active,
         last_message=message[-_MAX_MESSAGE_CHARS:],
+        transcript_path=(payload['transcript_path']
+                         if isinstance(payload.get('transcript_path'), str)
+                         else None),
     )
 
 
@@ -143,3 +149,73 @@ def _assistant_text(entry: object) -> str:
         and isinstance(block.get('text'), str)
     ]
     return '\n'.join(texts).strip()
+
+
+_MAX_HINT_SCAN_BYTES = 64 * 1024 * 1024
+
+
+def session_started_at(event: StopEvent) -> float | None:
+    """Returns the session's start time (epoch seconds) from the transcript.
+
+    Uses the timestamp on the first transcript entry that has one. Returns
+    None if the transcript is missing or carries no timestamps.
+    """
+    if not event.transcript_path:
+        return None
+    try:
+        with open(event.transcript_path, 'r', encoding='utf-8',
+                  errors='replace') as transcript:
+            for _, line in zip(range(50), transcript):
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict):
+                    parsed = _parse_timestamp(entry.get('timestamp'))
+                    if parsed is not None:
+                        return parsed
+    except OSError:
+        return None
+    return None
+
+
+def plan_hint(event: StopEvent, plans_dir: str) -> str | None:
+    """Returns the last plan file the transcript mentions inside `plans_dir`.
+
+    Plan mode writes the plan under the plans directory, and its path shows
+    up in the transcript (tool input or result). The last such path that
+    still exists is the best evidence of which plan this session approved.
+    Returns None if there is no such mention.
+    """
+    if not event.transcript_path or not plans_dir:
+        return None
+    prefix = plans_dir.rstrip('/')
+    pattern = re.compile(re.escape(prefix) + r'/[A-Za-z0-9._ -]+\.md')
+    found = None
+    scanned = 0
+    try:
+        with open(event.transcript_path, 'r', encoding='utf-8',
+                  errors='replace') as transcript:
+            for line in transcript:
+                scanned += len(line)
+                if scanned > _MAX_HINT_SCAN_BYTES:
+                    break
+                if prefix not in line:
+                    continue
+                for match in pattern.finditer(line.replace('\\/', '/')):
+                    if os.path.isfile(match.group(0)):
+                        found = match.group(0)
+    except OSError:
+        return None
+    return found
+
+
+def _parse_timestamp(stamp: object) -> float | None:
+    if not isinstance(stamp, str):
+        return None
+    import datetime
+    try:
+        parsed = datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return parsed.timestamp()

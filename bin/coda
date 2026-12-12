@@ -1,0 +1,10 @@
+#!/bin/sh
+# The `coda` command, runnable straight from a checkout or an installed
+# plugin directory without putting anything on PATH.
+here=$(cd "$(dirname "$0")/.." && pwd)
+for candidate in python3 python; do
+    command -v "$candidate" >/dev/null 2>&1 || continue
+    PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$candidate" -m coda "$@"
+done
+echo "coda: Python 3.9+ not found" >&2
+exit 1
