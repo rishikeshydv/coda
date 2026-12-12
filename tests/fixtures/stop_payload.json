@@ -1,0 +1,7 @@
+{
+  "session_id": "t1",
+  "transcript_path": "/tmp/coda-fixture/transcript.jsonl",
+  "cwd": "/tmp/coda-fixture",
+  "hook_event_name": "Stop",
+  "stop_hook_active": false
+}

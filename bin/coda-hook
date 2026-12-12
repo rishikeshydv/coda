@@ -1,0 +1,20 @@
+#!/bin/sh
+# Coda Stop-hook launcher.
+#
+# Finds a Python 3.9+ interpreter and hands stdin to coda_hook_main.py.
+# Coda must never break a session because of its own bug, so every path
+# out of this script exits 0 (invariant 1: fail open).
+
+here=$(dirname "$0")
+
+for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1 &&
+        "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 9))' \
+            >/dev/null 2>&1; then
+        "$candidate" -I "$here/coda_hook_main.py" || true
+        exit 0
+    fi
+done
+
+# No usable interpreter: stay out of the way.
+exit 0

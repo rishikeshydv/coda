@@ -1,0 +1,9 @@
+{
+  "name": "coda",
+  "version": "0.0.1",
+  "description": "Catches your coding agent's unfinished work and sends it back until the job is truly done.",
+  "author": {
+    "name": "rishi-personal"
+  },
+  "license": "MIT"
+}

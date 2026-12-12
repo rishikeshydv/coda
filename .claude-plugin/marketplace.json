@@ -1,0 +1,14 @@
+{
+  "name": "coda",
+  "owner": {
+    "name": "rishi-personal"
+  },
+  "description": "Coda: sends your coding agent back when it claims done with work outstanding.",
+  "plugins": [
+    {
+      "name": "coda",
+      "source": "./",
+      "description": "Catches your coding agent's unfinished work and sends it back until the job is truly done."
+    }
+  ]
+}

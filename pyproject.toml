@@ -1,0 +1,12 @@
+[project]
+name = "coda"
+version = "0.0.1"
+description = "Catches your coding agent's unfinished work and sends it back until the job is truly done."
+requires-python = ">=3.9"
+dependencies = []  # stdlib only on the hook path
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
