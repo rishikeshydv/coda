@@ -103,6 +103,52 @@ def _check(args: argparse.Namespace) -> int:
     return 1 if blocking else 0
 
 
+_PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _install(args: argparse.Namespace) -> int:
+    """Registers the Stop hook for hosts other than the Claude Code plugin."""
+    from coda.adapters import cursor
+    hook = os.path.join(_PLUGIN_ROOT, 'bin', 'coda-hook')
+    project = os.path.abspath(args.project)
+    try:
+        changed = cursor.install(project, hook)
+    except cursor.SettingsError as error:
+        print(f'coda: {error}', file=sys.stderr)
+        return 1
+    print(f'{"Registered" if changed else "Already registered"}: Stop hook '
+          f'in {os.path.join(project, ".claude", "settings.json")}')
+    return 0
+
+
+def _uninstall(args: argparse.Namespace) -> int:
+    from coda.adapters import cursor
+    project = os.path.abspath(args.project)
+    try:
+        changed = cursor.uninstall(project)
+    except cursor.SettingsError as error:
+        print(f'coda: {error}', file=sys.stderr)
+        return 1
+    print('Removed the Coda hook.' if changed else 'Nothing to remove.')
+    return 0
+
+
+def _purge(args: argparse.Namespace) -> int:
+    """Deletes Coda's state directory (session records and logs)."""
+    import shutil
+    home = paths.coda_home()
+    if not os.path.isdir(home):
+        print(f'Nothing to remove: {home} does not exist.')
+        return 0
+    if not args.yes:
+        print(f'This deletes {home} (session records, logs). '
+              'Re-run with --yes to confirm.')
+        return 1
+    shutil.rmtree(home)
+    print(f'Removed {home}.')
+    return 0
+
+
 def _replay(args: argparse.Namespace) -> int:
     """Measures the false-done rate on past sessions, locally."""
     from coda import replay
@@ -143,6 +189,22 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument('--sensitivity', action='store_true',
                        help='also run the slow mutation checker')
     check.set_defaults(func=_check)
+
+    install = commands.add_parser(
+        'install', help='register the hook for a project (Cursor)')
+    install.add_argument('--host', choices=['cursor'], default='cursor')
+    install.add_argument('--project', default=os.getcwd())
+    install.set_defaults(func=_install)
+
+    uninstall = commands.add_parser(
+        'uninstall', help='remove the hook added by `coda install`')
+    uninstall.add_argument('--host', choices=['cursor'], default='cursor')
+    uninstall.add_argument('--project', default=os.getcwd())
+    uninstall.set_defaults(func=_uninstall)
+
+    purge = commands.add_parser('purge', help='delete Coda\'s state directory')
+    purge.add_argument('--yes', action='store_true')
+    purge.set_defaults(func=_purge)
 
     replay = commands.add_parser(
         'replay', help='measure your false-done rate on past sessions')

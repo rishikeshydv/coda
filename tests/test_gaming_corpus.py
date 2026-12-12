@@ -129,6 +129,13 @@ def test_report_formats_are_readable():
     assert '| Fixture | Planted | Detail |' in markdown
 
 
+def test_committed_audit_matches_a_fresh_run():
+    audit = _CORPUS.parent.parent / 'AUDIT.md'
+    fresh = evalharness.render_markdown(evalharness.run_corpus(str(_CORPUS)))
+    assert audit.read_text().rstrip() == fresh.rstrip(), (
+        'AUDIT.md is stale; regenerate it from the corpus')
+
+
 def test_fixtures_are_not_modified_by_a_run():
     before = {str(p): p.read_bytes()
               for p in _CORPUS.rglob('*') if p.is_file()}

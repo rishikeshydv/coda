@@ -1,2 +1,147 @@
 # coda
-Coda catches your coding agent's unfinished work and sends it back until the job is truly done.
+
+Coda catches your coding agent's unfinished work and sends it back until the
+job is truly done.
+
+When an agent says "done", Coda checks the repository against the plan you
+approved. If an item is not actually true, it sends the agent back with the
+specific items and what it found. If everything holds, or there is nothing to
+check, it says nothing at all.
+
+```
+Coda sent the agent back: 3 plan items still unmet.
+```
+
+See [docs/DEMO.md](docs/DEMO.md) for a full round trip, and
+[AUDIT.md](AUDIT.md) for how Coda does against a corpus of planted failures.
+
+## Install (Claude Code)
+
+Two commands, no `settings.json` editing, nothing on your `PATH`:
+
+```
+claude plugin marketplace add rishikeshydv/coda
+claude plugin install coda@coda
+```
+
+Requires Python 3.9+ on the machine. Coda uses only the standard library.
+
+Check it is wired up:
+
+```
+bin/coda doctor      # from the plugin directory; shows plans dir, tracker, and
+                     # what it would resolve for the current session
+```
+
+Cursor and other hosts: see [docs/ADAPTERS.md](docs/ADAPTERS.md).
+
+## How it works
+
+On every Stop event:
+
+1. **Prefilter.** Does the agent's final message claim to be finished? Code
+   blocks, quotes and "not done yet" are ignored. No claim: exit silently, in
+   a median of tens of milliseconds.
+2. **Plan.** Find the plan the session approved (from the transcript, else the
+   newest plan written during the session) or the tickets for the branch. No
+   plan: stay silent.
+3. **Punchlist.** Turn the plan into checkable items, once per plan. Only
+   items phrased as an action on a named file, function or command can block.
+4. **Checks**, deterministic and with no model involved:
+   - *artifact*: does the named file/function/class/export exist? (Python via
+     `ast`, TypeScript via a lexer; names in comments and strings never count.)
+   - *execution*: run the command the plan named; keep the exit code and
+     output tail. Destructive or networked commands are refused.
+   - *reachability*: does anything outside tests, demos and its own module
+     actually use what was built?
+   - *sensitivity* (opt-in): change the changed lines and see whether any test
+     notices.
+5. **Report.** Unmet items go back to the agent. After 3 rounds or 120 seconds
+   of Coda's own checking, Coda lets the agent stop and tells you in one line
+   what was still unmet.
+
+Rules that never bend: any error or timeout exits 0; no model in the check
+path; nothing below the host adapter reads the agent's words; silent on
+success; bounded rounds and time; standard library only on the hook path.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `coda doctor` | Show the plans directory, tracker and what resolves for a session |
+| `coda extract PLAN.md` | Print a plan's punchlist as JSON |
+| `coda check [--plan PLAN.md] [--sensitivity]` | Run the checks on the working tree, no hook needed |
+| `coda eval --corpus tests/gaming --report [--markdown]` | Run the gaming corpus |
+| `coda replay --since 30d [--details]` | Measure your own false-done rate on past sessions, locally |
+| `coda install` / `uninstall --project DIR` | Register or remove the hook for Cursor |
+| `coda purge --yes` | Delete Coda's state directory |
+
+## Configuration
+
+Optional `.coda.json` in the repository root (all keys optional):
+
+```json
+{
+  "max_rounds": 3,
+  "budget_seconds": 120,
+  "check_timeout": 30,
+  "sensitivity": false,
+  "demo_dirs": ["demo", "examples", "playground"],
+  "public_api": ["slugify"],
+  "tracker": ".scratch/issues",
+  "block_mode": "json"
+}
+```
+
+Environment overrides: `CODA_MAX_ROUNDS`, `CODA_BUDGET_SECONDS`,
+`CODA_CHECK_TIMEOUT`, `CODA_SENSITIVITY`, `CODA_BLOCK_MODE`, `CODA_HOME`
+(state, default `~/.coda`), `CODA_DEBUG=1` (log what the hook saw and decided
+to `$CODA_HOME/debug.log`).
+
+## The honest ceiling
+
+Coda is an **advisory control, not a security boundary.** An agent with shell
+access can edit or delete its own hooks, change the plan file, or skip the
+tool that triggers the check. Coda catches an agent that *forgot, got
+distracted or took a shortcut*; it does not stop one that is set on evading
+it. Do not use it as the only thing between an agent and production.
+
+What it does not do:
+
+- It does not judge whether the code is *good* or the behavior *correct*. It
+  checks that what the plan named exists, runs, is used, and (opt-in) is
+  tested by something that would notice a break.
+- Plans are prose. Extraction is rule-based and conservative; an item the
+  rules cannot tie to a named file, function or command is `uncheckable` and
+  never blocks. A model can sit behind the extractor interface, but none is
+  wired in.
+- Plan binding is a heuristic (see `coda/plan/sources/plan_file.py` for when
+  it can be wrong).
+
+## Status
+
+Every milestone in [docs/MILESTONES.md](docs/MILESTONES.md) is implemented and
+tested (`python3 -m pytest`). Things that were **not** done, because they need
+a person, a real session or another machine:
+
+- A real Claude Code session proving the hook fires, and the recorded launch
+  demo ([docs/DEMO.md](docs/DEMO.md) is a simulated agent driving the real
+  hook, not a recording).
+- A fresh-VM install, and any run on Windows (a `.cmd` launcher exists but
+  has never been executed) or Cursor (the config writer is untested against
+  Cursor itself).
+- The extraction and prefilter corpora are synthetic, written alongside the
+  rules, so their perfect scores are optimistic. `coda replay` on real
+  history showed the rules were too eager on free-form plans, which is why
+  only action-phrased items can block; real-world precision is unmeasured.
+- Codex: deliberately deferred, see [docs/ADAPTERS.md](docs/ADAPTERS.md).
+
+## Development
+
+```
+python3 -m pytest                 # whole suite
+python3 tests/gaming/_generate.py # regenerate the gaming fixtures
+python3 tests/e2e_driver.py       # replay the end-to-end demo
+```
+
+MIT licensed.
