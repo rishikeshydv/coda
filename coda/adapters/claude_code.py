@@ -151,6 +151,73 @@ def _assistant_text(entry: object) -> str:
     return '\n'.join(texts).strip()
 
 
+class Turn:
+    """One finished agent turn found in a transcript.
+
+    Attributes:
+      text: The agent's final message of the turn.
+      timestamp: Epoch seconds, or None if the entry had none.
+      cwd: Working directory recorded on the entry, or ''.
+    """
+
+    __slots__ = ('text', 'timestamp', 'cwd')
+
+    def __init__(self, text: str, timestamp: float | None, cwd: str):
+        self.text = text
+        self.timestamp = timestamp
+        self.cwd = cwd
+
+
+def read_turns(transcript_path: str) -> list:
+    """Returns the final assistant message of every turn in a transcript.
+
+    A turn ends where the next real user message begins (tool results are not
+    user messages) or where the file ends. Subagent (sidechain) entries are
+    ignored. Unreadable lines are skipped; an unreadable file gives [].
+    """
+    turns = []
+    current = None  # (text, timestamp, cwd) of the latest assistant text.
+    try:
+        with open(transcript_path, 'r', encoding='utf-8',
+                  errors='replace') as transcript:
+            for line in transcript:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict) or entry.get('isSidechain'):
+                    continue
+                kind = entry.get('type')
+                if kind == 'assistant':
+                    text = _assistant_text(entry)
+                    if text:
+                        current = (text, _parse_timestamp(
+                            entry.get('timestamp')),
+                            entry.get('cwd') if isinstance(
+                                entry.get('cwd'), str) else '')
+                elif kind == 'user' and _is_real_user_message(entry):
+                    if current:
+                        turns.append(Turn(*current))
+                    current = None
+    except OSError:
+        return []
+    if current:
+        turns.append(Turn(*current))
+    return turns
+
+
+def _is_real_user_message(entry: dict) -> bool:
+    message = entry.get('message')
+    content = message.get('content') if isinstance(message, dict) else None
+    if isinstance(content, str):
+        return True
+    if isinstance(content, list):
+        return not any(isinstance(block, dict)
+                       and block.get('type') == 'tool_result'
+                       for block in content)
+    return False
+
+
 _MAX_HINT_SCAN_BYTES = 64 * 1024 * 1024
 
 
@@ -202,12 +269,39 @@ def plan_hint(event: StopEvent, plans_dir: str) -> str | None:
                     break
                 if prefix not in line:
                     continue
-                for match in pattern.finditer(line.replace('\\/', '/')):
-                    if os.path.isfile(match.group(0)):
-                        found = match.group(0)
+                for written in _plan_writes(line):
+                    for match in pattern.finditer(written):
+                        if os.path.isfile(match.group(0)):
+                            found = match.group(0)
     except OSError:
         return None
     return found
+
+
+_PLAN_WRITING_TOOLS = frozenset({'Write', 'Edit', 'MultiEdit', 'ExitPlanMode'})
+
+
+def _plan_writes(line: str) -> list:
+    """Returns text of tool calls in one transcript line that write a plan.
+
+    Only the assistant creating or editing a file (or calling ExitPlanMode)
+    counts. A session that merely *read* a plan, which happens whenever it is
+    pointed at an old one, must not be bound to it.
+    """
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return []
+    if not isinstance(entry, dict) or entry.get('type') != 'assistant':
+        return []
+    message = entry.get('message')
+    content = message.get('content') if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return []
+    return [json.dumps(block.get('input'), ensure_ascii=False)
+            for block in content
+            if isinstance(block, dict) and block.get('type') == 'tool_use'
+            and block.get('name') in _PLAN_WRITING_TOOLS]
 
 
 def _parse_timestamp(stamp: object) -> float | None:

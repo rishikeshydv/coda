@@ -99,6 +99,55 @@ def test_backticked_names_are_explicit():
     assert items[0].confidence == 'explicit'
 
 
+@pytest.mark.parametrize('line', [
+    # Real-world plan prose: descriptions and instructions, not deliverables.
+    'Work in a `git worktree` on a new branch from `origin/feat/platform`; '
+    'commit; **do not push**',
+    'Only `skill_eval` uses it. `patterns` keeps the shared environment',
+    '`agent_evals/cli/main.py` `_too_little_to_type`: the threshold becomes '
+    'a named constant `MAX_SHARE = 0.7`',
+    'The entry stays the **agent repo\'s**: if `in_process_agent` is '
+    'missing, the step fails',
+    '**Make truncation visible.** Both repositories report `row_count` as '
+    '`len(rows)` after applying the limit',
+    'Tests live in the style of `tests/test_worker.py`',
+])
+def test_descriptive_prose_never_produces_a_blocking_item(line):
+    for item in rules.extract(f'## Steps\n- {line}\n', 'p.md'):
+        assert item.confidence == 'derived', (item.text, item.checks)
+
+
+def test_the_thing_being_replaced_is_not_required_to_exist():
+    [item] = rules.extract(
+        '## Steps\n- Replace the `OLD_TOKEN` expression with `NEW_MODE`\n',
+        'p.md')
+    names = [c.params.get('name') for c in item.checks]
+    assert 'OLD_TOKEN' not in names
+
+
+def test_removing_a_symbol_does_not_demand_it_exist():
+    [item] = rules.extract('## Steps\n- Remove `old_auth()` from `api.py`\n',
+                           'p.md')
+    assert all(c.params.get('name') != 'old_auth' for c in item.checks)
+
+
+def test_git_refs_are_not_paths():
+    items = rules.extract('## Steps\n- Create a branch from '
+                          '`origin/feat/platform`\n', 'p.md')
+    assert all(c.params.get('path') != 'origin/feat/platform'
+               for item in items for c in item.checks)
+
+
+def test_action_items_are_still_explicit():
+    for line in ('Add `slugify()` to `text.py`',
+                 'Create `src/cache.py`',
+                 'Run `pytest -q` and confirm it passes',
+                 'Delete `legacy/old_auth.py`',
+                 '`export_csv()` is added to `reports/export.py`'):
+        [item] = rules.extract(f'## Steps\n- {line}\n', 'p.md')
+        assert item.confidence == 'explicit', line
+
+
 def test_rule_fallback_is_deterministic_across_10_runs():
     text = (_PLANS / 'retry-backoff.md').read_text()
     runs = {json.dumps([i.to_dict() for i in rules.extract(text, 'p.md')])

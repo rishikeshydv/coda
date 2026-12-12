@@ -56,6 +56,8 @@ _DENIED_SUBCOMMANDS = {
 
 def check(check, item, context):
     """Runs the item's named command; see the module docstring."""
+    if not getattr(context.config, 'allow_execution', True):
+        return 'uncheckable', 'running commands is disabled in this mode'
     command = check.params.get('command', '')
     if not command or command not in item.text:
         return 'uncheckable', 'the command is not named in the plan item'

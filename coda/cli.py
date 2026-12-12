@@ -103,6 +103,20 @@ def _check(args: argparse.Namespace) -> int:
     return 1 if blocking else 0
 
 
+def _replay(args: argparse.Namespace) -> int:
+    """Measures the false-done rate on past sessions, locally."""
+    from coda import replay
+    try:
+        seconds = replay.parse_since(args.since)
+    except ValueError as error:
+        print(f'coda: {error}', file=sys.stderr)
+        return 1
+    projects = args.projects_dir or replay.default_projects_dir()
+    summary = replay.replay(projects, seconds)
+    print(replay.render(summary, details=args.details))
+    return 0
+
+
 def _eval(args: argparse.Namespace) -> int:
     """Runs the gaming corpus and prints the report."""
     from coda import evalharness
@@ -129,6 +143,15 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument('--sensitivity', action='store_true',
                        help='also run the slow mutation checker')
     check.set_defaults(func=_check)
+
+    replay = commands.add_parser(
+        'replay', help='measure your false-done rate on past sessions')
+    replay.add_argument('--since', default='30d', help='e.g. 30d, 12h, 2w')
+    replay.add_argument('--projects-dir',
+                        help='default: ~/.claude/projects')
+    replay.add_argument('--details', action='store_true',
+                        help='list flagged sessions and their unmet items')
+    replay.set_defaults(func=_replay)
 
     eval_ = commands.add_parser('eval', help='run the gaming corpus')
     eval_.add_argument('--corpus', default='tests/gaming')

@@ -26,7 +26,8 @@ def _transcript(path, start, mentions=()):
                          'message': {'content': 'hi'}})]
     for mention in mentions:
         lines.append(json.dumps({'type': 'assistant', 'message': {
-            'content': [{'type': 'tool_use', 'input': {'file_path': mention}}]
+            'content': [{'type': 'tool_use', 'name': 'Write',
+                         'input': {'file_path': mention}}]
         }}))
     path.write_text('\n'.join(lines) + '\n')
     return str(path)
@@ -92,6 +93,37 @@ def test_transcript_hint_beats_recency(tmp_path, claude_home):
     plan = resolver.resolve(_event(tmp_path, transcript)).plan
     assert plan.path == mine
     assert plan.binding == 'hint'
+
+
+def test_reading_a_plan_does_not_bind_the_session_to_it(tmp_path,
+                                                         claude_home):
+    start = 1_700_000_000
+    plans = claude_home / 'plans'
+    mine = _write(plans / 'mine.md', mtime=start + 10)
+    other = _write(plans / 'other.md', mtime=start - 99999)
+    lines = [json.dumps({'type': 'user', 'timestamp': _iso(start),
+                         'message': {'content': 'hi'}})]
+    for name, path in (('Write', mine), ('Read', other)):
+        lines.append(json.dumps({'type': 'assistant', 'message': {'content': [
+            {'type': 'tool_use', 'name': name, 'input': {'file_path': path}}
+        ]}}))
+    transcript = tmp_path / 't.jsonl'
+    transcript.write_text('\n'.join(lines) + '\n')
+    plan = resolver.resolve(_event(tmp_path, str(transcript))).plan
+    assert plan.path == mine and plan.binding == 'hint'
+
+
+def test_a_plan_only_ever_read_is_not_a_hint(tmp_path, claude_home):
+    start = 1_700_000_000
+    other = _write(claude_home / 'plans' / 'other.md', mtime=start - 99999)
+    transcript = tmp_path / 't.jsonl'
+    transcript.write_text(
+        json.dumps({'type': 'user', 'timestamp': _iso(start),
+                    'message': {'content': 'hi'}}) + '\n' +
+        json.dumps({'type': 'assistant', 'message': {'content': [
+            {'type': 'tool_use', 'name': 'Read',
+             'input': {'file_path': other}}]}}) + '\n')
+    assert resolver.resolve(_event(tmp_path, str(transcript))).empty
 
 
 def test_hint_to_a_deleted_file_falls_back(tmp_path, claude_home):

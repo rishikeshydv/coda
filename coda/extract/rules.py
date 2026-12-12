@@ -32,8 +32,21 @@ _RUNNERS = frozenset({
     'ruff', 'mypy', 'go', 'cargo', 'tox', 'nox', 'node', 'tsc', 'jest',
     'vitest', 'pip', 'poetry', 'coda', 'bash', 'sh', 'git', 'curl', 'rm'})
 _PATH_TOKEN = re.compile(
-    r'^(?:[\w.-]+/)+[\w.-]*$|^[\w.-]+\.(?:py|ts|tsx|js|jsx|mjs|go|rs|java|'
-    r'rb|sh|toml|ya?ml|json|md|sql|txt|cfg|ini|css|html)$')
+    # A file with an extension, or a directory with a trailing slash. A bare
+    # `a/b/c` is not a path: it is as likely a git ref like origin/main.
+    r'^(?:[\w.-]+/)*[\w.-]+\.(?:py|ts|tsx|js|jsx|mjs|go|rs|java|rb|sh|toml|'
+    r'ya?ml|json|md|sql|txt|cfg|ini|css|html)$|^(?:[\w.-]+/)+$')
+_LEADING_ACTION = re.compile(
+    r'^[\s\W_]*(?:(?:then|also|finally|and|next)\s+)?'
+    r'(add|create|write|implement|fix|update|delete|remove|rename|extract|'
+    r'wire|export|expose|introduce|define|build|make|run|running|verify|'
+    r'ensure|confirm|move|replace|refactor|split|inline|simplify|support|'
+    r'provide|include|hook|integrate|register|connect|call|route|drop|'
+    r'modify|change|edit|extend|use)\b', re.IGNORECASE)
+_STATES_DONE = re.compile(
+    r'\b(?:is|are|must be|should be)\s+(?:added|created|implemented|exported|'
+    r'defined|written|removed|deleted|renamed|wired|clean|green)\b|'
+    r'\b(?:passes|pass|passing)\b', re.IGNORECASE)
 _SYMBOL_TOKEN = re.compile(r'^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*(?:\(\))?$')
 
 _CREATE = re.compile(
@@ -53,6 +66,10 @@ _WIRE = re.compile(r'\b(wire|wired|hook|integrate|call|calls|use|uses|invoke|'
                    r'register|connect|plug|route)\b', re.IGNORECASE)
 _RUN = re.compile(r'\b(run|runs|execute|verify|confirm|ensure|passes|pass|'
                   r'passing|running|green|clean|succeeds?)\b', re.IGNORECASE)
+_LEADS_WITH_REMOVAL = re.compile(
+    r'^[\s\W_]*(?:replace|remove|delete|drop|eliminate)\b', re.IGNORECASE)
+_REPLACEMENT = re.compile(r'\b(?:with|by|to|into)\s+`([^`]+)`',
+                          re.IGNORECASE)
 _RENAME = re.compile(r'\brename\s+`([^`]+)`\s+to\s+`([^`]+)`', re.IGNORECASE)
 _INTO = re.compile(r'\b(?:into|in|to|from|inside)\s+`([^`]+)`', re.IGNORECASE)
 
@@ -125,6 +142,11 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
     rename = _RENAME.search(text)
     if rename:  # After a rename only the new name must exist.
         symbols = [s for s in symbols if s == rename.group(2)]
+    elif _LEADS_WITH_REMOVAL.match(text):
+        # "Replace `old` with `new`": `old` is going away; only `new` (the
+        # target after with/by/to) is expected to exist afterwards.
+        targets = _REPLACEMENT.findall(text)
+        symbols = [s for s in symbols if s in targets]
 
     if not paths:  # Bare paths are inferred, so they are only 'derived'.
         bare = _BARE_PATH.findall(text)
@@ -181,10 +203,33 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
             checks.append(Check('sensitivity', params))
 
     if checks:
+        # Only an item that is phrased as an action to take (or a state that
+        # must hold) is a deliverable. Descriptive prose that happens to name
+        # a file or function ("Only `x` uses it") is kept as a warning, but
+        # never allowed to block.
+        if not (_action_names_the_target(text)
+                or _STATES_DONE.search(text)):
+            confidence = 'derived'
         item.checks, item.confidence = checks, confidence
     else:
         item.uncheckable_reason = _NO_CHECK
     return item
+
+
+def _action_names_the_target(text: str) -> bool:
+    """True if the item opens with an action whose object is the first name.
+
+    "Add `slugify()` to `text.py`" qualifies. "Make truncation visible.
+    Both repositories report `row_count`..." does not: the name is in a
+    different sentence from the verb, so it is context, not the target.
+    """
+    match = _LEADING_ACTION.match(text)
+    if not match:
+        return False
+    rest = text[match.end():]
+    before = rest.split('`', 1)[0]
+    return not re.search(r'[.;:!?][\W_]*\s', before + ' ') and len(
+        before.split()) <= 6
 
 
 def _into(text: str, name: str) -> str | None:

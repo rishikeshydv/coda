@@ -36,6 +36,7 @@ class Config:
         self.sensitivity_seconds = 60.0
         self.demo_dirs = _DEFAULT_DEMO_DIRS
         self.public_api = ()
+        self.allow_execution = True  # `coda replay` turns this off.
         self.block_mode = 'json'
         self.test_command = None
 
