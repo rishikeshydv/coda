@@ -21,6 +21,8 @@ class Config:
       sensitivity_max_mutants: Mutants tried per item.
       sensitivity_seconds: Wall-clock cap per sensitivity item.
       demo_dirs: Directory names whose code never counts as a caller.
+      public_api: Symbol names intended for external consumers; reachability
+        reports them `uncheckable` rather than demanding an internal caller.
       block_mode: 'json' (decision:block on stdout) or 'exit2' (stderr).
       test_command: argv used to run tests for mutation checks.
     """
@@ -33,6 +35,7 @@ class Config:
         self.sensitivity_max_mutants = 8
         self.sensitivity_seconds = 60.0
         self.demo_dirs = _DEFAULT_DEMO_DIRS
+        self.public_api = ()
         self.block_mode = 'json'
         self.test_command = None
 
@@ -64,6 +67,10 @@ def load(cwd: str) -> Config:
     if isinstance(demo_dirs, list) and all(
             isinstance(d, str) for d in demo_dirs):
         config.demo_dirs = tuple(demo_dirs)
+    public_api = data.get('public_api')
+    if isinstance(public_api, list) and all(
+            isinstance(n, str) for n in public_api):
+        config.public_api = tuple(public_api)
     command = data.get('test_command')
     if isinstance(command, list) and all(isinstance(c, str) for c in command):
         config.test_command = command

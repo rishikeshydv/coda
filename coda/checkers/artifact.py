@@ -86,7 +86,7 @@ def _find(relative: str, text: str, name: str, kind: str):
 
 def _find_python(text: str, name: str):
     tree = ast.parse(text)
-    for qualified, node in _python_defs(tree):
+    for qualified, node in python_defs(tree):
         if qualified == name or qualified.endswith('.' + name) or (
                 '.' not in name and qualified.split('.')[-1] == name):
             if name.split('.')[-1].startswith('test_') and _is_skipped(node):
@@ -95,13 +95,18 @@ def _find_python(text: str, name: str):
     return False
 
 
-def _python_defs(tree: ast.AST, prefix: str = ''):
+def python_defs(tree: ast.AST, prefix: str = ''):
+    """Yields (qualified_name, node) for every definition in a module.
+
+    Functions, async functions and classes at any depth (qualified with
+    their enclosing classes/functions), plus module-level assignments.
+    """
     for node in ast.iter_child_nodes(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
                              ast.ClassDef)):
             qualified = prefix + node.name
             yield qualified, node
-            yield from _python_defs(node, qualified + '.')
+            yield from python_defs(node, qualified + '.')
         elif isinstance(node, (ast.Assign, ast.AnnAssign)) and not prefix:
             targets = (node.targets if isinstance(node, ast.Assign)
                        else [node.target])
@@ -109,7 +114,7 @@ def _python_defs(tree: ast.AST, prefix: str = ''):
                 if isinstance(target, ast.Name):
                     yield target.id, node
         elif isinstance(node, (ast.If, ast.Try, ast.With)):
-            yield from _python_defs(node, prefix)
+            yield from python_defs(node, prefix)
 
 
 def _is_skipped(node: ast.AST) -> bool:

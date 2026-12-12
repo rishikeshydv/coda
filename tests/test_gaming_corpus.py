@@ -98,6 +98,9 @@ _MUST_CATCH = {
                  'rename-not-done', 'skipped-test', 'symbol-only-in-comment',
                  'symbol-only-in-comment-ts'},
     'execution': {'command-fails', 'suite-fails'},
+    'reachability': {'logic-in-demo', 'never-imported', 'export-no-callers-ts',
+                     'used-only-by-tests', 'used-only-by-example',
+                     'wire-not-done'},
 }
 
 
