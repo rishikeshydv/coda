@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -101,7 +102,8 @@ def _resolve(tokens: list) -> list:
 def _run(argv: list, root: str, timeout: float):
     # Unbuffered so stdout and stderr interleave in the order they happened.
     env = {**os.environ, 'CODA_CHECK': '1', 'PYTHONDONTWRITEBYTECODE': '1',
-           'PYTHONUNBUFFERED': '1', 'PYTEST_ADDOPTS': '-p no:cacheprovider'}
+           'PYTHONUNBUFFERED': '1', 'NO_COLOR': '1',
+           'PYTEST_ADDOPTS': '-p no:cacheprovider --color=no'}
     try:
         process = subprocess.Popen(
             argv, cwd=root, env=env, stdin=subprocess.DEVNULL,
@@ -128,7 +130,11 @@ def _kill_group(process) -> None:
         process.kill()
 
 
+_ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
+
+
 def _tail(output: str) -> str:
+    output = _ANSI.sub('', output)
     lines = [line for line in output.splitlines() if line.strip()]
     tail = ' | '.join(line.strip() for line in lines[-_MAX_TAIL_LINES:])
     return tail[-_MAX_TAIL_CHARS:] if tail else '(no output)'

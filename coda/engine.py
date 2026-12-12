@@ -58,7 +58,11 @@ def _combine(item, outcomes: list) -> Verdict:
     """
     best = min(outcomes, key=lambda o: _RANK[o[1]])
     status = best[1]
-    deciding = [o for o in outcomes if o[1] == status]
+    deciding, seen_kinds = [], set()
+    for outcome in outcomes:  # One line per checker kind is enough evidence.
+        if outcome[1] == status and outcome[0] not in seen_kinds:
+            seen_kinds.add(outcome[0])
+            deciding.append(outcome)
     observed = '; '.join(f'{kind}: {text}' for kind, _, text in deciding)
     return Verdict(item.id, status, observed[:_MAX_OBSERVED], best[0])
 
