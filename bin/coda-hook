@@ -13,7 +13,13 @@ here=$(dirname "$0")
 for candidate in python3 python; do
     command -v "$candidate" >/dev/null 2>&1 || continue
     "$candidate" -I -S "$here/coda_hook_main.py"
-    [ $? -eq 77 ] || exit 0
+    status=$?
+    [ "$status" -eq 77 ] || {
+        # 42 is Coda's private "block via exit 2" code (exit2 mode). Python
+        # itself exits 2 on interpreter errors, so 2 must never pass through.
+        [ "$status" -eq 42 ] && exit 2
+        exit 0
+    }
 done
 
 # No usable interpreter: stay out of the way.

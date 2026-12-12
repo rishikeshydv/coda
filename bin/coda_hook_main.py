@@ -21,6 +21,7 @@ import os
 # stdlib modules (datetime, pathlib, traceback) are imported only on the
 # debug path, and dataclasses are avoided on the hook path altogether.
 _MAX_PAYLOAD_BYTES = 1024 * 1024
+_BLOCK_VIA_EXIT_CODE = 42  # bin/coda-hook turns this into the host's exit 2.
 _DEBUG_ENV = 'CODA_DEBUG'
 _HOME_ENV = 'CODA_HOME'
 _PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -62,7 +63,8 @@ def _log_payload(raw_payload: str) -> None:
                raw=raw_payload if payload is None else None)
 
 
-def _run() -> None:
+def _run() -> int:
+    """Runs the pipeline; returns the exit code (0, or 2 in exit2 mode)."""
     sys.path.insert(0, _PLUGIN_ROOT)
     from coda import prefilter
     from coda.adapters import claude_code
@@ -73,25 +75,38 @@ def _run() -> None:
     event = claude_code.parse_stop_event(raw_payload)
     if event is None:
         _debug_log('adapter', event=None)
-        return
+        return 0
 
     decision = prefilter.scan(event.last_message)
     _debug_log('prefilter', session_id=event.session_id,
                claimed=decision.claimed, matches=list(decision.matches))
     if not decision.claimed:
-        return
-    # Later milestones continue here: plan resolution, checks, report.
+        return 0
+
+    from coda import pipeline  # Imported only once there is a claim to check.
+    outcome = pipeline.run(event)
+    _debug_log('outcome', exit_code=outcome.exit_code,
+               stdout=outcome.stdout, stderr=outcome.stderr)
+    if outcome.stdout:
+        sys.stdout.write(outcome.stdout)
+        sys.stdout.flush()
+    if outcome.stderr:
+        sys.stderr.write(outcome.stderr)
+        sys.stderr.flush()
+    return _BLOCK_VIA_EXIT_CODE if outcome.exit_code == 2 else 0
 
 
 def main() -> int:
-    """Runs the hook. Always returns 0 so Coda never blocks a session."""
+    """Runs the hook. Exits 0 on any failure so Coda never breaks a session."""
     try:
-        _run()
+        return _run()
     except Exception:  # pylint: disable=broad-except
         # Isolation boundary: Coda's own bugs must not reach the host.
         try:
             import traceback
             _debug_log('error', traceback=traceback.format_exc())
+            from coda import safety
+            safety.log_error(None, 'hook entry point')
         except Exception:  # pylint: disable=broad-except
             pass
     return 0

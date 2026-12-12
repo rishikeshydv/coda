@@ -1,0 +1,100 @@
+"""Data shared by extraction, the check engine and the reporter."""
+
+from __future__ import annotations
+
+import dataclasses
+
+CONFIDENCES = ('explicit', 'derived')
+STATUSES = ('met', 'unmet', 'error', 'uncheckable')
+
+
+@dataclasses.dataclass
+class Check:
+    """One deterministic check to run for an item.
+
+    Attributes:
+      kind: 'artifact', 'execution', 'reachability' or 'sensitivity'.
+      params: Checker-specific parameters (names, paths, a command).
+    """
+
+    kind: str
+    params: dict = dataclasses.field(default_factory=dict)
+
+
+@dataclasses.dataclass
+class PunchlistItem:
+    """One thing the plan or ticket said must be true.
+
+    Attributes:
+      id: Stable id within a punchlist, e.g. 'p3'.
+      text: Verbatim text from the source.
+      source_ref: 'path:line' of the plan file, or the ticket path/URL.
+      confidence: 'explicit' if the source itself names what to check,
+        'derived' if the check was inferred. Only explicit items block.
+      checks: Checks to run. Empty means the item is uncheckable.
+      uncheckable_reason: Why there are no checks, when there are none.
+    """
+
+    id: str
+    text: str
+    source_ref: str
+    confidence: str = 'derived'
+    checks: list = dataclasses.field(default_factory=list)
+    uncheckable_reason: str | None = None
+
+    def to_dict(self) -> dict:
+        return {
+            'id': self.id, 'text': self.text, 'source_ref': self.source_ref,
+            'confidence': self.confidence,
+            'checks': [dataclasses.asdict(c) for c in self.checks],
+            'uncheckable_reason': self.uncheckable_reason,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'PunchlistItem':
+        return cls(
+            id=data['id'], text=data['text'], source_ref=data['source_ref'],
+            confidence=data.get('confidence', 'derived'),
+            checks=[Check(c['kind'], c.get('params', {}))
+                    for c in data.get('checks', [])],
+            uncheckable_reason=data.get('uncheckable_reason'))
+
+
+@dataclasses.dataclass
+class Verdict:
+    """The outcome of checking one item.
+
+    Attributes:
+      item_id: Id of the item.
+      status: 'met', 'unmet', 'error' (the checker failed, not the work) or
+        'uncheckable'.
+      observed: Short factual evidence (an exit code and output tail, a
+        missing file, a caller count). Never a model's opinion.
+      check_kind: Which checker produced the deciding result, or ''.
+    """
+
+    item_id: str
+    status: str
+    observed: str = ''
+    check_kind: str = ''
+
+    def to_dict(self) -> dict:
+        return dataclasses.asdict(self)
+
+
+@dataclasses.dataclass
+class CheckContext:
+    """What a checker may use besides its own parameters.
+
+    Attributes:
+      root: Repository working tree.
+      config: A coda.config.Config.
+      deadline: time.monotonic() value after which no check may start, or
+        None for no limit.
+      changes: A coda.diff.ChangeSet, or None if not computed.
+    """
+
+    root: str
+    config: object
+    deadline: float | None = None
+    changes: object = None
