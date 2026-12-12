@@ -1,0 +1,146 @@
+"""Runs a command the plan named and keeps real evidence of what happened.
+
+Safety rules, in order:
+
+1. Only a command that appears verbatim in the item's own text is ever run.
+   Coda never invents one.
+2. No shell is used. Commands with shell operators (pipes, `;`, `&`, redirects,
+   command substitution, backticks) are refused, because they cannot be
+   inspected token by token.
+3. A deny-list refuses destructive or networked programs and subcommands.
+   A refused command is `uncheckable` (not `unmet`) and is logged.
+4. Output is cut to a bounded tail before it goes anywhere.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+
+from coda import paths
+
+_MAX_TAIL_CHARS = 600
+_MAX_TAIL_LINES = 15
+_SHELL_OPERATORS = ('|', ';', '&', '>', '<', '`', '$(', '${', '\n', '\r')
+
+_DENIED_PROGRAMS = frozenset({
+    'rm', 'rmdir', 'mv', 'dd', 'mkfs', 'chmod', 'chown', 'kill', 'killall',
+    'pkill', 'shutdown', 'reboot', 'sudo', 'su', 'doas',
+    'curl', 'wget', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'telnet',
+    'ftp', 'npx', 'docker', 'podman', 'kubectl', 'terraform', 'aws', 'gcloud',
+    'az', 'eval', 'exec', 'source', '.', 'bash', 'sh', 'zsh', 'fish', 'dash',
+})
+_DENIED_SUBCOMMANDS = {
+    'git': {'push', 'pull', 'fetch', 'clone', 'remote', 'reset', 'clean',
+            'rm', 'checkout', 'restore', 'rebase', 'merge', 'commit'},
+    'pip': {'install', 'download', 'uninstall'},
+    'pip3': {'install', 'download', 'uninstall'},
+    'uv': {'add', 'sync', 'pip', 'lock', 'tool', 'remove', 'publish',
+           'python'},
+    'npm': {'install', 'i', 'add', 'ci', 'publish', 'update', 'upgrade',
+            'exec', 'uninstall', 'remove', 'login', 'adduser'},
+    'pnpm': {'install', 'i', 'add', 'publish', 'update', 'dlx', 'remove'},
+    'yarn': {'install', 'add', 'publish', 'upgrade', 'dlx', 'remove'},
+    'poetry': {'install', 'add', 'publish', 'update', 'remove', 'lock'},
+    'cargo': {'install', 'publish', 'add', 'update', 'fetch'},
+    'go': {'get', 'install'},
+}
+
+
+def check(check, item, context):
+    """Runs the item's named command; see the module docstring."""
+    command = check.params.get('command', '')
+    if not command or command not in item.text:
+        return 'uncheckable', 'the command is not named in the plan item'
+    reason = blocked_reason(command)
+    if reason:
+        _log_refusal(command, reason)
+        return 'uncheckable', f'refused to run: {reason}'
+    argv = _resolve(shlex.split(command))
+    timeout = max(1.0, float(context.config.check_timeout) * 0.9)
+    return _run(argv, context.root, timeout)
+
+
+def blocked_reason(command: str) -> str | None:
+    """Returns why `command` must not be run, or None if it may be."""
+    if any(op in command for op in _SHELL_OPERATORS):
+        return 'contains a shell operator (pipe, redirect, substitution)'
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return 'cannot be parsed'
+    if not tokens:
+        return 'is empty'
+    program = os.path.basename(tokens[0])
+    if program in _DENIED_PROGRAMS or program.startswith('mkfs'):
+        return f'`{program}` is destructive or networked'
+    for subcommand in _DENIED_SUBCOMMANDS.get(program, ()):
+        if subcommand in tokens[1:]:
+            return f'`{program} {subcommand}` changes state or uses the network'
+    if any('://' in token for token in tokens[1:]):
+        return 'refers to a network address'
+    return None
+
+
+def _resolve(tokens: list) -> list:
+    """Maps python/pytest onto the interpreter Coda itself is running on."""
+    program = tokens[0]
+    if program in ('python', 'python3'):
+        return [sys.executable] + tokens[1:]
+    if program == 'pytest' and shutil.which('pytest') is None:
+        return [sys.executable, '-m', 'pytest'] + tokens[1:]
+    return tokens
+
+
+def _run(argv: list, root: str, timeout: float):
+    # Unbuffered so stdout and stderr interleave in the order they happened.
+    env = {**os.environ, 'CODA_CHECK': '1', 'PYTHONDONTWRITEBYTECODE': '1',
+           'PYTHONUNBUFFERED': '1', 'PYTEST_ADDOPTS': '-p no:cacheprovider'}
+    try:
+        process = subprocess.Popen(
+            argv, cwd=root, env=env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            errors='replace', start_new_session=True)
+    except FileNotFoundError:
+        return 'error', f'command not found: {argv[0]}'
+    except OSError as error:
+        return 'error', f'cannot start {argv[0]}: {error}'
+    try:
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_group(process)
+        process.communicate()
+        return 'error', f'timed out after {timeout:g}s'
+    status = 'met' if process.returncode == 0 else 'unmet'
+    return status, f'exit={process.returncode}; output tail: {_tail(output)}'
+
+
+def _kill_group(process) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (OSError, AttributeError):
+        process.kill()
+
+
+def _tail(output: str) -> str:
+    lines = [line for line in output.splitlines() if line.strip()]
+    tail = ' | '.join(line.strip() for line in lines[-_MAX_TAIL_LINES:])
+    return tail[-_MAX_TAIL_CHARS:] if tail else '(no output)'
+
+
+def _log_refusal(command: str, reason: str) -> None:
+    try:
+        os.makedirs(paths.coda_home(), exist_ok=True)
+        entry = {'ts': datetime.datetime.now(datetime.timezone.utc)
+                 .isoformat(), 'command': command, 'reason': reason}
+        with open(os.path.join(paths.coda_home(), 'safety.log'), 'a',
+                  encoding='utf-8') as log_file:
+            log_file.write(json.dumps(entry) + '\n')
+    except OSError:
+        pass

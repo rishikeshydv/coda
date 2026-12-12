@@ -15,7 +15,7 @@ from coda.model import Verdict
 
 _MAX_PARALLEL = 4
 _POLL_SECONDS = 0.005
-_MAX_OBSERVED = 600
+_MAX_OBSERVED = 900
 _RANK = {'unmet': 0, 'error': 1, 'met': 2, 'uncheckable': 3}
 
 

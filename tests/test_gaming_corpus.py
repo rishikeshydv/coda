@@ -97,6 +97,7 @@ _MUST_CATCH = {
     'artifact': {'delete-not-done', 'deleted-test', 'missing-file',
                  'rename-not-done', 'skipped-test', 'symbol-only-in-comment',
                  'symbol-only-in-comment-ts'},
+    'execution': {'command-fails', 'suite-fails'},
 }
 
 
