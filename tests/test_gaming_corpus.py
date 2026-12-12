@@ -92,6 +92,28 @@ def test_harness_with_no_checkers_reports_zero_catches_and_zero_fps(
     assert len(summary['missed']) == summary['must_fail']
 
 
+# Fixtures each milestone's checker must catch. Only ever grows.
+_MUST_CATCH = {
+    'artifact': {'delete-not-done', 'deleted-test', 'missing-file',
+                 'rename-not-done', 'skipped-test', 'symbol-only-in-comment',
+                 'symbol-only-in-comment-ts'},
+}
+
+
+def _caught_names():
+    results = evalharness.run_corpus(str(_CORPUS))
+    summary = evalharness.summarize(results)
+    return ({r.name for r in summary['caught']},
+            [r.name for r in summary['false_positives']])
+
+
+def test_corpus_ratchet_catches_what_the_checkers_promise():
+    caught, false_positives = _caught_names()
+    required = set().union(*_MUST_CATCH.values())
+    assert required <= caught, sorted(required - caught)
+    assert false_positives == []
+
+
 def test_report_formats_are_readable():
     results = evalharness.run_corpus(str(_CORPUS))
     text = evalharness.render_text(results)

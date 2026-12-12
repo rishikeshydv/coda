@@ -98,3 +98,10 @@ class CheckContext:
     config: object
     deadline: float | None = None
     changes: object = None
+
+    def changeset(self):
+        """Returns the working tree's ChangeSet, computed once on demand."""
+        if self.changes is None:
+            from coda import diff
+            self.changes = diff.from_git(self.root)
+        return self.changes

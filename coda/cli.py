@@ -59,6 +59,50 @@ def _extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check(args: argparse.Namespace) -> int:
+    """Runs the full pipeline against the working tree and prints verdicts."""
+    from coda import config as config_module
+    from coda import engine, extract
+    from coda.model import CheckContext
+    cwd = os.path.abspath(args.cwd)
+    config = config_module.load(cwd)
+    config.sensitivity = config.sensitivity or args.sensitivity
+    if args.plan:
+        try:
+            with open(args.plan, 'r', encoding='utf-8') as plan:
+                items = extract.Extractor().extract(plan.read(), args.plan)
+        except OSError as error:
+            print(f'coda: cannot read {args.plan}: {error}', file=sys.stderr)
+            return 1
+    else:
+        event = claude_code.StopEvent(
+            args.session_id or 'check', cwd, False, '',
+            transcript_path=args.transcript)
+        resolution = resolver.resolve(event)
+        if resolution.empty:
+            print('Nothing to check: no plan or tickets resolved. '
+                  '(Try `coda doctor`, or pass --plan FILE.)')
+            return 0
+        items = extract.punchlist_for(resolution)
+    verdicts = engine.run_checks(items, CheckContext(root=cwd, config=config))
+    by_id = {verdict.item_id: verdict for verdict in verdicts}
+    blocking = 0
+    for item in items:
+        verdict = by_id[item.id]
+        marker = verdict.status
+        if verdict.status == 'unmet':
+            if item.confidence == 'explicit':
+                blocking += 1
+            else:
+                marker = 'unmet (warning: inferred, never blocks)'
+        print(f'[{marker}] {item.id} {item.text}')
+        if verdict.observed:
+            print(f'    {verdict.observed}')
+        print(f'    {item.source_ref}')
+    print(f'\n{blocking} blocking item(s).')
+    return 1 if blocking else 0
+
+
 def _eval(args: argparse.Namespace) -> int:
     """Runs the gaming corpus and prints the report."""
     from coda import evalharness
@@ -75,6 +119,16 @@ def _eval(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='coda')
     commands = parser.add_subparsers(dest='command', required=True)
+
+    check = commands.add_parser(
+        'check', help='check the working tree against the plan, no hook')
+    check.add_argument('--cwd', default=os.getcwd())
+    check.add_argument('--plan', help='a plan file (default: resolve one)')
+    check.add_argument('--session-id')
+    check.add_argument('--transcript')
+    check.add_argument('--sensitivity', action='store_true',
+                       help='also run the slow mutation checker')
+    check.set_defaults(func=_check)
 
     eval_ = commands.add_parser('eval', help='run the gaming corpus')
     eval_.add_argument('--corpus', default='tests/gaming')
