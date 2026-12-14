@@ -1,21 +1,21 @@
 """Does a named file, function, class or export exist?
 
-Python is parsed with `ast`; TypeScript/JavaScript with the lexer in
-`_tslex`. Both ignore names that appear only in comments and strings. A
-substring test is used only to decide which files are worth parsing, never
-to decide the verdict.
+Works for every language in `coda.languages` (Python, TypeScript/JavaScript,
+Go, Rust). Python is parsed with `ast`; the others with a tokenizer that
+skips comments and strings, so a name mentioned only in prose never counts.
+A substring test decides which files are worth parsing, never the verdict.
+
+For test functions the check also rejects tests that are skipped (Python
+`@pytest.mark.skip`, Go `t.Skip`, Rust `#[ignore]`), because a skipped test
+proves nothing.
 """
 
 from __future__ import annotations
 
-import ast
 import os
-import re
 
-from coda import langs
-from coda.checkers import _tslex
+from coda import langs, languages
 
-_SKIP_DECORATOR = re.compile(r'(?:^|\.)skip(?:\(|$)')
 _MAX_FILES_PARSED = 3000
 
 
@@ -42,7 +42,7 @@ def _check_file(params: dict, root: str):
 
 
 def _check_symbol(params: dict, kind: str, root: str):
-    name = params.get('name', '')
+    name = params.get('name', '').replace('::', '.')
     path = params.get('path')
     if not name:
         return 'uncheckable', 'no name to look for'
@@ -52,10 +52,12 @@ def _check_symbol(params: dict, kind: str, root: str):
             return 'uncheckable', f'{path!r} is outside the repository'
         if not os.path.isfile(full):
             return 'unmet', f'{path} does not exist, so {name} cannot'
+        if languages.for_path(path) is None:
+            return 'uncheckable', (f'{path} is not a language Coda can '
+                                   'read, so it cannot look for symbols')
         files = [path]
     else:
-        files = langs.iter_files(root, langs.PYTHON_EXTENSIONS
-                                 + langs.TS_EXTENSIONS)
+        files = langs.iter_files(root, languages.extensions())
     last = name.split('.')[-1]
     searched = 0
     for relative in files[:_MAX_FILES_PARSED]:
@@ -63,8 +65,9 @@ def _check_symbol(params: dict, kind: str, root: str):
         if text is None or last not in text:
             continue  # Cheap candidate filter only; parsing decides.
         searched += 1
+        language = languages.for_path(relative)
         try:
-            found = _find(relative, text, name, kind)
+            found = _find(language, relative, text, name, kind)
         except SyntaxError as error:
             if path:
                 return 'error', f'cannot parse {relative}: {error.msg}'
@@ -77,62 +80,14 @@ def _check_symbol(params: dict, kind: str, root: str):
     return 'unmet', f'no definition of {name} in {where}'
 
 
-def _find(relative: str, text: str, name: str, kind: str):
+def _find(language, relative: str, text: str, name: str, kind: str):
     """Returns True if defined, a reason string if disqualified, else False."""
-    if relative.endswith(langs.PYTHON_EXTENSIONS):
-        return _find_python(text, name)
-    return _find_ts(text, name, kind)
-
-
-def _find_python(text: str, name: str):
-    tree = ast.parse(text)
-    for qualified, node in python_defs(tree):
-        if qualified == name or qualified.endswith('.' + name) or (
-                '.' not in name and qualified.split('.')[-1] == name):
-            if name.split('.')[-1].startswith('test_') and _is_skipped(node):
-                return 'the test is skipped'
-            return True
-    return False
-
-
-def python_defs(tree: ast.AST, prefix: str = ''):
-    """Yields (qualified_name, node) for every definition in a module.
-
-    Functions, async functions and classes at any depth (qualified with
-    their enclosing classes/functions), plus module-level assignments.
-    """
-    for node in ast.iter_child_nodes(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
-                             ast.ClassDef)):
-            qualified = prefix + node.name
-            yield qualified, node
-            yield from python_defs(node, qualified + '.')
-        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and not prefix:
-            targets = (node.targets if isinstance(node, ast.Assign)
-                       else [node.target])
-            for target in targets:
-                if isinstance(target, ast.Name):
-                    yield target.id, node
-        elif isinstance(node, (ast.If, ast.Try, ast.With)):
-            yield from python_defs(node, prefix)
-
-
-def _is_skipped(node: ast.AST) -> bool:
-    return any(_SKIP_DECORATOR.search(_unparse(d))
-               for d in getattr(node, 'decorator_list', []))
-
-
-def _unparse(node: ast.AST) -> str:
-    try:
-        return ast.unparse(node)
-    except (AttributeError, ValueError):
-        return ''
-
-
-def _find_ts(text: str, name: str, kind: str):
-    for decl in _tslex.declarations(text):
-        if decl.qualified == name or decl.name == name:
-            if kind == 'export' and not decl.exported:
-                return 'it is declared but not exported'
-            return True
+    for decl in language.declarations(text, relative):
+        if not languages.match_name(decl, name):
+            continue
+        if kind == 'export' and not decl.exported:
+            return 'it is declared but not exported'
+        if decl.is_test and decl.skipped:
+            return 'the test is skipped'
+        return True
     return False

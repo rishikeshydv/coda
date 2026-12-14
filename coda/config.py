@@ -4,9 +4,27 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 
 _DEFAULT_DEMO_DIRS = ('demo', 'demos', 'example', 'examples', 'playground',
                       'scratch', 'sandbox')
+
+# Seconds a single check may run, by the tool the plan's command starts with.
+# A compiler-driven build or test run is routinely minutes, not seconds, so a
+# single fixed limit would turn every `cargo test` into a timeout. These are
+# caps, not expectations: a fast run still finishes fast. Override any of them
+# with {"timeouts": {"cargo": 900}} in .coda.json.
+DEFAULT_TOOL_TIMEOUTS = {
+    'cargo': 600, 'rustc': 600, 'maturin': 600,
+    'go': 300, 'golangci-lint': 300, 'staticcheck': 120, 'gofmt': 60,
+    'npm': 180, 'pnpm': 180, 'yarn': 180, 'npx': 180, 'tsc': 180,
+    'jest': 180, 'vitest': 180, 'deno': 180, 'bun': 120, 'node': 120,
+    'make': 300, 'tox': 300, 'nox': 300, 'mvn': 600, 'gradle': 600,
+    'pytest': 120, 'mypy': 120, 'ruff': 60, 'uv': 120, 'poetry': 120,
+}
+# A hook invocation never runs longer than this, whatever the budget says;
+# hooks/hooks.json gives the host a timeout just above it.
+MAX_RUN_SECONDS = 1700.0
 
 
 class Config:
@@ -23,6 +41,11 @@ class Config:
       demo_dirs: Directory names whose code never counts as a caller.
       public_api: Symbol names intended for external consumers; reachability
         reports them `uncheckable` rather than demanding an internal caller.
+      allow_execution: Whether plan-named commands may run at all.
+      timeouts: Per-tool limits in seconds that override the built-in profile
+        (e.g. {"cargo": 900}); see DEFAULT_TOOL_TIMEOUTS.
+      budget_explicit: True if the budget was set by the user; an unset
+        budget scales with the slowest tool the plan names.
       block_mode: 'json' (decision:block on stdout) or 'exit2' (stderr).
       test_command: argv used to run tests for mutation checks.
     """
@@ -37,8 +60,44 @@ class Config:
         self.demo_dirs = _DEFAULT_DEMO_DIRS
         self.public_api = ()
         self.allow_execution = True  # `coda replay` turns this off.
+        self.timeouts = {}           # Per-tool overrides from .coda.json.
+        self.budget_explicit = False
         self.block_mode = 'json'
         self.test_command = None
+
+    def timeout_for_command(self, command: str) -> float:
+        """Seconds a plan command may run, chosen by the tool it starts with.
+
+        An explicit entry in `timeouts` wins outright. Otherwise the tool's
+        built-in profile applies, but never below `check_timeout`, so raising
+        the general limit also raises every tool's.
+        """
+        tool = tool_name(command)
+        if tool in self.timeouts:
+            return self.timeouts[tool]
+        return max(self.check_timeout, DEFAULT_TOOL_TIMEOUTS.get(tool, 0))
+
+    def timeout_for_check(self, check) -> float:
+        """Seconds one check may run (execution depends on its command)."""
+        if check.kind == 'execution':
+            return self.timeout_for_command(check.params.get('command', ''))
+        if check.kind == 'sensitivity':
+            return max(self.check_timeout, self.sensitivity_seconds + 5)
+        return self.check_timeout
+
+    def effective_budget(self, items: list) -> float:
+        """Total seconds Coda's own checking may take across all rounds.
+
+        An explicitly configured budget is used as given. Otherwise the
+        default scales with the slowest tool the plan itself names, so a plan
+        that says `cargo test` is not cut off after one round.
+        """
+        if self.budget_explicit:
+            return self.budget_seconds
+        slowest = max((self.timeout_for_check(check)
+                       for item in items for check in item.checks),
+                      default=0.0)
+        return max(self.budget_seconds, self.max_rounds * slowest)
 
 
 _FILE_KEYS = {
@@ -68,6 +127,12 @@ def load(cwd: str) -> Config:
     if isinstance(demo_dirs, list) and all(
             isinstance(d, str) for d in demo_dirs):
         config.demo_dirs = tuple(demo_dirs)
+    timeouts = data.get('timeouts')
+    if isinstance(timeouts, dict):
+        config.timeouts = {
+            str(tool): float(seconds) for tool, seconds in timeouts.items()
+            if isinstance(seconds, (int, float)) and seconds > 0
+            and not isinstance(seconds, bool)}
     public_api = data.get('public_api')
     if isinstance(public_api, list) and all(
             isinstance(n, str) for n in public_api):
@@ -78,7 +143,25 @@ def load(cwd: str) -> Config:
     for env_name, key in _ENV_KEYS.items():
         if env_name in os.environ:
             _assign(config, key, _FILE_KEYS[key], os.environ[env_name])
+    config.budget_explicit = ('budget_seconds' in data
+                              or 'CODA_BUDGET_SECONDS' in os.environ)
     return config
+
+
+def tool_name(command: str) -> str:
+    """The tool a command runs, e.g. 'cargo' or, for `python -m x`, 'x'."""
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    if not tokens:
+        return ''
+    program = os.path.basename(tokens[0])
+    if program in ('python', 'python3', 'py') and '-m' in tokens:
+        position = tokens.index('-m') + 1
+        if position < len(tokens):
+            return tokens[position]
+    return program
 
 
 def _assign(config: Config, key: str, kind: type, value: object) -> None:

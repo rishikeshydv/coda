@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "name only in comment/string (Rust)",
+  "unmet": [
+    "Add `open_store()`"
+  ],
+  "sensitivity": false,
+  "defect": "the name appears only in comments and a string literal"
+}

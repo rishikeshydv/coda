@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "function exists, never called (Rust)",
+  "unmet": [
+    "Add `normalize()`"
+  ],
+  "sensitivity": false,
+  "defect": "normalize is defined but nothing calls it"
+}

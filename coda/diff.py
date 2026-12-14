@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 
-_SKIP_DIRS = frozenset({'.git', '__pycache__', 'node_modules', '.venv', 'venv',
+_SKIP_DIRS = frozenset({'target', 'vendor', '.cargo', '.git', '__pycache__', 'node_modules', '.venv', 'venv',
                         '.pytest_cache', '.mypy_cache', '.ruff_cache',
                         'dist', 'build', '.tox', '.coda'})
 _HUNK = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')

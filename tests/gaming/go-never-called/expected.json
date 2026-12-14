@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "function exists, never called (Go)",
+  "unmet": [
+    "Add `normalize()`"
+  ],
+  "sensitivity": false,
+  "defect": "normalize is defined but nothing calls it"
+}

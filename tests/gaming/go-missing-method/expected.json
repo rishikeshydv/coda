@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "method never added (Go)",
+  "unmet": [
+    "Add `Store.Close()`"
+  ],
+  "sensitivity": false,
+  "defect": "the Close method does not exist"
+}

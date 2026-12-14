@@ -75,10 +75,11 @@ def validate_item(item: PunchlistItem) -> PunchlistItem:
 def _supported(check: Check, text: str) -> bool:
     if check.kind not in _CHECK_KINDS:
         return False
+    dotted = text.replace('::', '.')  # `a::B` is normalized to `a.B`.
     for key in ('path', 'name', 'command', 'into'):
         value = check.params.get(key)
-        if value is not None and (not isinstance(value, str)
-                                  or value not in text):
+        if value is not None and (not isinstance(value, str) or (
+                value not in text and value not in dotted)):
             return False
     return True
 

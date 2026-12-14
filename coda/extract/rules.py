@@ -30,7 +30,9 @@ _BARE_CALL = re.compile(r'(?<![`\w.])([A-Za-z_][\w.]*)\(\)')
 _RUNNERS = frozenset({
     'pytest', 'python', 'python3', 'npm', 'npx', 'pnpm', 'yarn', 'uv', 'make',
     'ruff', 'mypy', 'go', 'cargo', 'tox', 'nox', 'node', 'tsc', 'jest',
-    'vitest', 'pip', 'poetry', 'coda', 'bash', 'sh', 'git', 'curl', 'rm'})
+    'vitest', 'pip', 'poetry', 'coda', 'bash', 'sh', 'git', 'curl', 'rm',
+    'rustc', 'gofmt', 'golangci-lint', 'staticcheck', 'deno', 'bun', 'maturin',
+    'mvn', 'gradle'})
 _PATH_TOKEN = re.compile(
     # A file with an extension, or a directory with a trailing slash. A bare
     # `a/b/c` is not a path: it is as likely a git ref like origin/main.
@@ -47,7 +49,8 @@ _STATES_DONE = re.compile(
     r'\b(?:is|are|must be|should be)\s+(?:added|created|implemented|exported|'
     r'defined|written|removed|deleted|renamed|wired|clean|green)\b|'
     r'\b(?:passes|pass|passing)\b', re.IGNORECASE)
-_SYMBOL_TOKEN = re.compile(r'^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*(?:\(\))?$')
+_SYMBOL_TOKEN = re.compile(
+    r'^[A-Za-z_]\w*(?:(?:\.|::)[A-Za-z_]\w*)*(?:\(\))?$')
 
 _CREATE = re.compile(
     r'\b(add|adds|added|create|creates|created|introduce|introduced|'
@@ -179,13 +182,13 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
         # In "use X in file.py" the path is the caller, not X's home.
         home = (paths[0] if len(paths) == 1 and (create or modify) else None)
         for symbol in symbols:
-            name = symbol[:-2] if symbol.endswith('()') else symbol
+            name = _name(symbol)
             params = {'kind': 'symbol', 'name': name}
             if home:
                 params['path'] = home
             checks.append(Check('artifact', params))
-        first = symbols[0][:-2] if symbols[0].endswith('()') else symbols[0]
-        if (create or wire) and not first.startswith('test_'):
+        first = _name(symbols[0])
+        if (create or wire) and not _is_test_name(first):
             params = {'name': first}
             if home:
                 params['path'] = home
@@ -195,7 +198,7 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
             elif wire and len(paths) == 1 and not create:
                 params['into'] = paths[0]
             checks.append(Check('reachability', params))
-        if (create or _FIX.search(text)) and not first.startswith('test_') and (
+        if (create or _FIX.search(text)) and not _is_test_name(first) and (
                 symbols[0].endswith('()') or '_' in first):
             params = {'name': first}
             if home:
@@ -232,6 +235,34 @@ def _action_names_the_target(text: str) -> bool:
         before.split()) <= 6
 
 
+_TEST_NAME = re.compile(r'^(?:test_|(?:Test|Benchmark|Fuzz|Example)(?:[A-Z0-9_]|$))')
+
+
+def _is_test_name(name: str) -> bool:
+    """True for names test runners call by convention (Python, Go).
+
+    A test is run by the test runner, not called by other code, so asking who
+    calls it (or mutating it) makes no sense.
+    """
+    return bool(_TEST_NAME.match(name.split('.')[-1]))
+
+
+def _name(symbol: str) -> str:
+    """Normalizes a backticked symbol to the name checkers look for.
+
+    `retry()` -> `retry`; `Client::send()` -> `Client.send`. A Rust path such
+    as `graph::GraphStore::open` drops its lowercase module prefix
+    (`GraphStore.open`); `graph::open_store` keeps just the function.
+    """
+    name = symbol[:-2] if symbol.endswith('()') else symbol
+    if '::' in name:
+        parts = name.split('::')
+        start = next((i for i, part in enumerate(parts) if part[:1].isupper()),
+                     len(parts) - 1)
+        name = '.'.join(parts[start:])
+    return name
+
+
 def _into(text: str, name: str) -> str | None:
     for target in _INTO.findall(text):
         if target != name and target.rstrip('()') != name:
@@ -246,6 +277,6 @@ def _is_command(token: str) -> bool:
 
 def _is_namey(token: str) -> bool:
     """True for tokens that look like code names, not plain English words."""
-    if token.endswith('()') or '.' in token or '_' in token:
+    if token.endswith('()') or '.' in token or '::' in token or '_' in token:
         return True
     return any(c.isupper() for c in token) and any(c.islower() for c in token)

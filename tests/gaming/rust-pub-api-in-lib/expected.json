@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "new public API in lib.rs (Rust)",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

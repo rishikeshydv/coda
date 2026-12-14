@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "new exported API in a library package (Go)",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

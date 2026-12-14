@@ -102,6 +102,9 @@ _MUST_CATCH = {
                      'used-only-by-tests', 'used-only-by-example',
                      'wire-not-done'},
     'sensitivity': {'weakened-assertion', 'tautological-mock'},
+    'go-and-rust': {'rust-symbol-only-in-comment', 'rust-never-called',
+                    'rust-ignored-test', 'go-never-called', 'go-skipped-test',
+                    'go-missing-method'},
 }
 
 

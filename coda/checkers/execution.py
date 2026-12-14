@@ -66,7 +66,9 @@ def check(check, item, context):
         _log_refusal(command, reason)
         return 'uncheckable', f'refused to run: {reason}'
     argv = _resolve(shlex.split(command))
-    timeout = max(1.0, float(context.config.check_timeout) * 0.9)
+    # Slightly under the engine's own limit for this tool, so the process
+    # group is killed cleanly here before the engine gives up on the thread.
+    timeout = max(1.0, context.config.timeout_for_command(command) * 0.9)
     return _run(argv, context.root, timeout)
 
 
@@ -105,6 +107,7 @@ def _run(argv: list, root: str, timeout: float):
     # Unbuffered so stdout and stderr interleave in the order they happened.
     env = {**os.environ, 'CODA_CHECK': '1', 'PYTHONDONTWRITEBYTECODE': '1',
            'PYTHONUNBUFFERED': '1', 'NO_COLOR': '1',
+           'CARGO_TERM_COLOR': 'never', 'CARGO_TERM_PROGRESS_WHEN': 'never',
            'PYTEST_ADDOPTS': '-p no:cacheprovider --color=no'}
     try:
         process = subprocess.Popen(

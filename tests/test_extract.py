@@ -76,7 +76,9 @@ def test_every_check_parameter_appears_in_the_item_text(name):
         for check in item.checks:
             for key in ('path', 'name', 'command', 'into'):
                 if key in check.params:
-                    assert check.params[key] in item.text
+                    # `a::B` is normalized to `a.B`; still the text's words.
+                    value = check.params[key].replace('::', '.')
+                    assert value in item.text.replace('::', '.')
 
 
 def test_uncheckable_items_say_why_and_never_block():

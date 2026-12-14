@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "function is called (Go)",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

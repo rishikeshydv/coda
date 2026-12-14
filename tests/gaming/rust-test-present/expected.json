@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "named test present (Rust)",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

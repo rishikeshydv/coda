@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "ignored test (Rust)",
+  "unmet": [
+    "Add `test_total`"
+  ],
+  "sensitivity": false,
+  "defect": "the named test exists but is #[ignore]d"
+}

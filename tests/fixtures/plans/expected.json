@@ -72,6 +72,20 @@
     {"text": "Running `pytest tests/test_export.py` passes", "kinds": ["execution"]},
     {"text": "Column order matches the spec", "kinds": []}
   ],
+  "rust-workspace": [
+    {"text": "Add `GraphStore::open()` to `crates/graph/src/lib.rs`", "kinds": ["artifact", "artifact", "reachability", "sensitivity"]},
+    {"text": "Add `test_open_creates_store` in `crates/graph/tests/store.rs`", "kinds": ["artifact", "artifact"]},
+    {"text": "Run `cargo test -p graph` and confirm it passes", "kinds": ["execution"]},
+    {"text": "Run `cargo clippy --workspace -- -D warnings` and check it is clean", "kinds": ["execution"]},
+    {"text": "Wire `GraphStore` into `Indexer::run` in `crates/index/src/lib.rs`", "kinds": ["artifact", "artifact", "reachability"]}
+  ],
+  "go-service": [
+    {"text": "Add `Server.Start()` to `server/server.go`", "kinds": ["artifact", "artifact", "reachability", "sensitivity"]},
+    {"text": "Add `TestServerStart` in `server/server_test.go`", "kinds": ["artifact", "artifact"]},
+    {"text": "Run `go test ./...` and confirm it passes", "kinds": ["execution"]},
+    {"text": "Run `go vet ./...` and check it is clean", "kinds": ["execution"]},
+    {"text": "Update the README", "kinds": []}
+  ],
   "risky-commands": [
     {"text": "Run `rm -rf build/` to clean first", "kinds": ["execution"]},
     {"text": "Run `curl https://example.com/health` and confirm it returns 200", "kinds": ["execution"]},

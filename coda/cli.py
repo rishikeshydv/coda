@@ -8,11 +8,16 @@ import os
 import sys
 import time
 
-from coda import paths
+from coda import config as config_module
+from coda import langs, paths
 from coda.adapters import claude_code
 from coda.plan import resolver
 from coda.plan.sources import plan_file
 from coda.plan.sources import tickets as ticket_source
+
+
+_LANGUAGE_TOOLS = {'rust': ('cargo',), 'go': ('go',),
+                   'typescript': ('npm', 'tsc'), 'python': ('pytest',)}
 
 
 def _doctor(args: argparse.Namespace) -> int:
@@ -20,6 +25,18 @@ def _doctor(args: argparse.Namespace) -> int:
     cwd = os.path.abspath(args.cwd)
     plans_dir, source = plan_file.plans_directory(cwd, paths.claude_dir())
     tracker, note = ticket_source.find_tracker(cwd)
+    detected = langs.detect_languages(cwd)
+    config = config_module.load(cwd)
+    tools = [t for language in detected for t in _LANGUAGE_TOOLS.get(
+        language, ())]
+    limits = ', '.join(
+        f'{tool} {config.timeout_for_command(tool):g}s' for tool in tools)
+    print(f'languages:       {", ".join(detected) or "none detected"}')
+    print(f'time limits:     {limits + "; " if limits else ""}'
+          f'other checks {config.check_timeout:g}s each')
+    print(f'session budget:  {config.budget_seconds:g}s'
+          f'{"" if config.budget_explicit else " (grows with the slowest tool the plan names)"}'
+          f', {config.max_rounds} rounds')
     print(f'coda home:       {paths.coda_home()}')
     print(f'plans directory: {plans_dir}  (from {source})')
     print(f'  exists:        {os.path.isdir(plans_dir)}')

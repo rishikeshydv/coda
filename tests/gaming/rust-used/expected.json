@@ -1,0 +1,7 @@
+{
+  "label": "must_pass",
+  "category": "function is called (Rust)",
+  "unmet": [],
+  "sensitivity": false,
+  "defect": ""
+}

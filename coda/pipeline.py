@@ -74,19 +74,21 @@ def _run(event, deps: Deps) -> Outcome:
         return Outcome()
     items, key = _punchlist(record, resolution, deps)
 
-    remaining = config.budget_seconds - record['spent_seconds']
+    budget = config.effective_budget(items)
+    remaining = budget - record['spent_seconds']
     if remaining <= 0 and record['last_unmet']:
         return _release(store, session_id, record['last_unmet'], config,
                         budget_hit=True)
 
     start = deps.monotonic()
-    context = CheckContext(root=event.cwd, config=config,
-                           deadline=start + max(remaining, 0.0))
+    context = CheckContext(
+        root=event.cwd, config=config,
+        deadline=start + min(max(remaining, 0.0), config_module.MAX_RUN_SECONDS))
     verdicts = deps.engine(items, context)
     elapsed = deps.monotonic() - start
 
     report = report_module.Report(items, verdicts, record['last_verdicts'])
-    budget_hit = record['spent_seconds'] + elapsed >= config.budget_seconds
+    budget_hit = record['spent_seconds'] + elapsed >= budget
     out_of_rounds = record['rounds'] >= config.max_rounds
     releasing = bool(report.blockers) and (budget_hit or out_of_rounds)
     decision = {'emit_release': False}

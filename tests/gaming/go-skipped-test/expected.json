@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "skipped test (Go)",
+  "unmet": [
+    "Add `TestTotal`"
+  ],
+  "sensitivity": false,
+  "defect": "the named test exists but calls t.Skip"
+}

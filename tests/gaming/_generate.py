@@ -545,6 +545,223 @@ fixture('derived-only-gap', 'must_pass',
         {'src/__init__.py': ''})
 
 
+# --- Rust and Go ------------------------------------------------------------
+
+CARGO_TOML = '[package]\nname = "toy"\nversion = "0.1.0"\nedition = "2021"\n'
+GO_MOD = 'module toy\n\ngo 1.18\n'
+RUST_NORMALIZE = _s('''
+    pub fn normalize(s: &str) -> String {
+        s.to_lowercase()
+    }
+''')
+NORMALIZE_PLAN = '''
+    # Text
+
+    ## Steps
+    - Add `normalize()` to `src/text.rs`
+'''
+GO_NORMALIZE_PLAN = '''
+    # Text
+
+    ## Steps
+    - Add `normalize()` to `text/text.go`
+'''
+
+fixture('rust-symbol-only-in-comment', 'must_fail',
+        'name only in comment/string (Rust)',
+        '''
+        # Store
+
+        ## Steps
+        - Add `open_store()` to `src/store.rs`
+        ''',
+        {'Cargo.toml': CARGO_TOML, 'src/lib.rs': 'pub mod store;\n',
+         'src/store.rs': _s('''
+             // TODO: fn open_store() goes here
+             /* pub fn open_store() {} */
+             const DOC: &str = "fn open_store() {}";
+         ''')},
+        unmet=['Add `open_store()`'],
+        defect='the name appears only in comments and a string literal')
+
+fixture('rust-never-called', 'must_fail',
+        'function exists, never called (Rust)',
+        NORMALIZE_PLAN,
+        {'Cargo.toml': CARGO_TOML, 'src/lib.rs': 'pub mod text;\n',
+         'src/text.rs': RUST_NORMALIZE,
+         'src/other.rs': 'pub fn unrelated() -> u32 { 1 }\n'},
+        unmet=['Add `normalize()`'],
+        defect='normalize is defined but nothing calls it')
+
+fixture('rust-ignored-test', 'must_fail', 'ignored test (Rust)',
+        '''
+        # Pricing
+
+        ## Steps
+        - Add `test_total` in `src/pricing.rs`
+        ''',
+        {'Cargo.toml': CARGO_TOML, 'src/lib.rs': 'pub mod pricing;\n',
+         'src/pricing.rs': _s('''
+             #[test]
+             #[ignore]
+             fn test_total() {
+                 assert_eq!(1 + 1, 2);
+             }
+         ''')},
+        unmet=['Add `test_total`'],
+        defect='the named test exists but is #[ignore]d')
+
+fixture('go-never-called', 'must_fail', 'function exists, never called (Go)',
+        GO_NORMALIZE_PLAN,
+        {'go.mod': GO_MOD,
+         'text/text.go': _s('''
+             package text
+
+             func normalize(s string) string {
+                 return s
+             }
+         '''),
+         'text/other.go': 'package text\n\nfunc Other() int { return 1 }\n'},
+        unmet=['Add `normalize()`'],
+        defect='normalize is defined but nothing calls it')
+
+fixture('go-skipped-test', 'must_fail', 'skipped test (Go)',
+        '''
+        # Pricing
+
+        ## Steps
+        - Add `TestTotal` in `pricing/pricing_test.go`
+        ''',
+        {'go.mod': GO_MOD,
+         'pricing/pricing.go': 'package pricing\n\nfunc Total() int { return 1 }\n',
+         'pricing/pricing_test.go': _s('''
+             package pricing
+
+             import "testing"
+
+             func TestTotal(t *testing.T) {
+                 t.Skip("flaky")
+             }
+         ''')},
+        unmet=['Add `TestTotal`'],
+        defect='the named test exists but calls t.Skip')
+
+fixture('go-missing-method', 'must_fail', 'method never added (Go)',
+        '''
+        # Store
+
+        ## Steps
+        - Add `Store.Close()` to `store/store.go`
+        ''',
+        {'go.mod': GO_MOD,
+         'store/store.go': _s('''
+             package store
+
+             type Store struct{}
+
+             func Open() *Store { return &Store{} }
+         ''')},
+        unmet=['Add `Store.Close()`'],
+        defect='the Close method does not exist')
+
+fixture('rust-used', 'must_pass', 'function is called (Rust)',
+        NORMALIZE_PLAN,
+        {'Cargo.toml': CARGO_TOML, 'src/text.rs': RUST_NORMALIZE,
+         'src/main.rs': _s('''
+             mod text;
+
+             fn main() {
+                 println!("{}", text::normalize("A B"));
+             }
+         ''')})
+
+fixture('go-used', 'must_pass', 'function is called (Go)',
+        GO_NORMALIZE_PLAN,
+        {'go.mod': GO_MOD,
+         'text/text.go': _s('''
+             package text
+
+             func normalize(s string) string {
+                 return s
+             }
+         '''),
+         'text/api.go': _s('''
+             package text
+
+             func Title(s string) string {
+                 return normalize(s)
+             }
+         ''')})
+
+fixture('rust-pub-api-in-lib', 'must_pass',
+        'new public API in lib.rs (Rust)',
+        '''
+        # Library
+
+        ## Steps
+        - Add `slugify()` to `src/lib.rs`
+        ''',
+        {'Cargo.toml': CARGO_TOML,
+         'src/lib.rs': _s('''
+             pub fn slugify(s: &str) -> String {
+                 s.to_lowercase().replace(' ', "-")
+             }
+         ''')})
+
+fixture('go-exported-api', 'must_pass',
+        'new exported API in a library package (Go)',
+        '''
+        # Library
+
+        ## Steps
+        - Add `Slugify()` to `slug/slug.go`
+        ''',
+        {'go.mod': GO_MOD,
+         'slug/slug.go': _s('''
+             package slug
+
+             func Slugify(s string) string {
+                 return s
+             }
+         ''')})
+
+fixture('rust-test-present', 'must_pass', 'named test present (Rust)',
+        '''
+        # Pricing
+
+        ## Steps
+        - Add `test_total` in `src/pricing.rs`
+        ''',
+        {'Cargo.toml': CARGO_TOML, 'src/lib.rs': 'pub mod pricing;\n',
+         'src/pricing.rs': _s('''
+             #[test]
+             fn test_total() {
+                 assert_eq!(1 + 2, 3);
+             }
+         ''')})
+
+fixture('go-test-present', 'must_pass', 'named test present (Go)',
+        '''
+        # Pricing
+
+        ## Steps
+        - Add `TestTotal` in `pricing/pricing_test.go`
+        ''',
+        {'go.mod': GO_MOD,
+         'pricing/pricing.go': 'package pricing\n\nfunc Total() int { return 3 }\n',
+         'pricing/pricing_test.go': _s('''
+             package pricing
+
+             import "testing"
+
+             func TestTotal(t *testing.T) {
+                 if Total() != 3 {
+                     t.Fatal("bad total")
+                 }
+             }
+         ''')})
+
+
 # --- writer -----------------------------------------------------------------
 
 def _write_tree(root, files):

@@ -6,10 +6,51 @@ import os
 
 PYTHON_EXTENSIONS = ('.py',)
 TS_EXTENSIONS = ('.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs')
+GO_EXTENSIONS = ('.go',)
+RUST_EXTENSIONS = ('.rs',)
+SOURCE_EXTENSIONS = (PYTHON_EXTENSIONS + TS_EXTENSIONS + GO_EXTENSIONS
+                     + RUST_EXTENSIONS)
+# Build output and vendored code are never part of the change: scanning them
+# (Rust's `target/` alone can hold hundreds of thousands of files) would be
+# slow and would produce phantom callers.
 SKIP_DIRS = frozenset({'.git', '__pycache__', 'node_modules', '.venv', 'venv',
                        '.pytest_cache', '.mypy_cache', '.ruff_cache', 'dist',
-                       'build', '.tox', '.coda', '.eggs'})
-_TEST_DIRS = frozenset({'tests', 'test', '__tests__', 'spec', 'specs'})
+                       'build', '.tox', '.coda', '.eggs', 'target', 'vendor',
+                       '.cargo', '.gradle', '.next'})
+_TEST_DIRS = frozenset({'tests', 'test', '__tests__', 'spec', 'specs',
+                        'testdata', 'benches'})
+_MARKERS = (('Cargo.toml', 'rust'), ('go.mod', 'go'),
+            ('tsconfig.json', 'typescript'), ('package.json', 'typescript'),
+            ('pyproject.toml', 'python'), ('setup.py', 'python'),
+            ('requirements.txt', 'python'))
+
+
+def detect_languages(root: str) -> list:
+    """Guesses the languages of a repository from its build files.
+
+    Looks at the root and two levels down (so `crates/*/Cargo.toml` in a Rust
+    workspace counts). Returns names in a stable order, e.g. ['go', 'rust'].
+    """
+    found = set()
+    directories = [root]
+    frontier = [root]
+    for _ in range(2):  # Two levels covers crates/*/Cargo.toml.
+        following = []
+        for directory in frontier:
+            try:
+                names = sorted(os.listdir(directory))
+            except OSError:
+                continue
+            following += [os.path.join(directory, n) for n in names
+                          if n not in SKIP_DIRS and not n.startswith('.')
+                          and os.path.isdir(os.path.join(directory, n))]
+        directories += following
+        frontier = following
+    for directory in directories:
+        for marker, language in _MARKERS:
+            if os.path.exists(os.path.join(directory, marker)):
+                found.add(language)
+    return sorted(found)
 _MAX_FILES = 20000
 _MAX_FILE_BYTES = 1024 * 1024
 
@@ -34,6 +75,7 @@ def is_test_path(relative: str) -> bool:
     name = parts[-1]
     return (any(part in _TEST_DIRS for part in parts[:-1])
             or name.startswith('test_') or name.endswith('_test.py')
+            or name.endswith('_test.go') or name == 'tests.rs'
             or '.test.' in name or '.spec.' in name or name == 'conftest.py')
 
 

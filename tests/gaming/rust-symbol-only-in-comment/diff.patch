@@ -1,0 +1,17 @@
+--- /dev/null
++++ b/Cargo.toml
+@@ -0,0 +1,4 @@
++[package]
++name = "toy"
++version = "0.1.0"
++edition = "2021"
+--- /dev/null
++++ b/src/lib.rs
+@@ -0,0 +1 @@
++pub mod store;
+--- /dev/null
++++ b/src/store.rs
+@@ -0,0 +1,3 @@
++// TODO: fn open_store() goes here
++/* pub fn open_store() {} */
++const DOC: &str = "fn open_store() {}";

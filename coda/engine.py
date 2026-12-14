@@ -69,7 +69,6 @@ def _combine(item, outcomes: list) -> Verdict:
 
 def _schedule(jobs: list, context) -> dict:
     """Runs jobs with bounded parallelism and per-check timeouts."""
-    default_timeout = float(getattr(context.config, 'check_timeout', 30.0))
     results = {}
     pending = list(jobs)
     running = []  # (thread, box, started, job)
@@ -87,16 +86,14 @@ def _schedule(jobs: list, context) -> dict:
             running.append((thread, box, time.monotonic(), job))
         still_running = []
         for thread, box, started, job in running:
-            timeout = default_timeout
-            if job[3].kind == 'sensitivity':  # Slow by design; own cap.
-                timeout = max(default_timeout, float(getattr(
-                    context.config, 'sensitivity_seconds', 60.0)) + 5)
+            timeout = context.config.timeout_for_check(job[3])
             if not thread.is_alive():
                 results[_key(job)] = box.get(
                     'result', ('error', 'checker produced no result'))
             elif time.monotonic() - started > timeout:
-                results[_key(job)] = ('error',
-                                      f'timed out after {timeout:g}s')
+                results[_key(job)] = (
+                    'error', f'timed out after {timeout:g}s (this tool\'s '
+                    'limit; raise it under "timeouts" in .coda.json)')
             else:
                 still_running.append((thread, box, started, job))
         running = still_running

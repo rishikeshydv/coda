@@ -47,9 +47,11 @@ On every Stop event:
    plan: stay silent.
 3. **Punchlist.** Turn the plan into checkable items, once per plan. Only
    items phrased as an action on a named file, function or command can block.
-4. **Checks**, deterministic and with no model involved:
-   - *artifact*: does the named file/function/class/export exist? (Python via
-     `ast`, TypeScript via a lexer; names in comments and strings never count.)
+4. **Checks**, deterministic and with no model involved, in **Python,
+   TypeScript/JavaScript, Go and Rust** (see "Languages" below):
+   - *artifact*: does the named file/function/class/export exist? (Names in
+     comments and strings never count; skipped or ignored tests don't count
+     as tests.)
    - *execution*: run the command the plan named; keep the exit code and
      output tail. Destructive or networked commands are refused.
    - *reachability*: does anything outside tests, demos and its own module
@@ -63,6 +65,45 @@ On every Stop event:
 Rules that never bend: any error or timeout exits 0; no model in the check
 path; nothing below the host adapter reads the agent's words; silent on
 success; bounded rounds and time; standard library only on the hook path.
+
+## Languages
+
+| | Existence and exports | Skipped tests | Callers (reachability) | Mutation checks |
+|---|---|---|---|---|
+| Python | `ast` | `@pytest.mark.skip` | yes | yes (opt-in) |
+| TypeScript / JavaScript | lexer | no | yes | no |
+| Go | lexer | `t.Skip` (not inside an `if`) | yes | no |
+| Rust | lexer | `#[ignore]` | yes | no |
+
+Adding a language means adding one module under `coda/languages/` that
+implements `declarations`, `uses` and `is_public_api`; no checker changes.
+The Go, Rust and TypeScript readers are tokenizers, not compilers: they skip
+comments and strings but do no type or macro resolution (Rust items generated
+by macros are invisible; Go `x.Name()` is matched by name alone). What counts
+as "public API" (so that no internal caller is demanded) is per language:
+Python `__all__`, a TypeScript `index.*` re-export, a Go exported name outside
+`internal/` and `cmd/`, a Rust `pub` item in `lib.rs` or named in a `pub use`
+there.
+
+## Time limits
+
+Builds and test runs take very different amounts of time, so limits depend on
+the tool the plan's command starts with, not one global number:
+
+| Tool | Limit per check |
+|---|---|
+| `cargo`, `rustc`, `mvn`, `gradle` | 600 s |
+| `go`, `make`, `tox`, `nox`, `golangci-lint` | 300 s |
+| `npm`, `pnpm`, `yarn`, `tsc`, `jest`, `vitest` | 180 s |
+| `pytest`, `mypy`, `uv`, `poetry` | 120 s |
+| everything else | 30 s |
+
+These are ceilings, not expectations: a fast run still finishes fast. The
+session budget (default 120 s) grows to rounds x the slowest tool the plan
+names, so a plan that says `cargo test` is not cut off after one round. Both
+can be set in `.coda.json` (`"timeouts": {"cargo": 900}`, `"budget_seconds"`);
+an explicit budget is never scaled. `coda doctor` shows what applies to your
+repository.
 
 ## Commands
 
@@ -85,6 +126,7 @@ Optional `.coda.json` in the repository root (all keys optional):
   "max_rounds": 3,
   "budget_seconds": 120,
   "check_timeout": 30,
+  "timeouts": {"cargo": 900, "go": 300},
   "sensitivity": false,
   "demo_dirs": ["demo", "examples", "playground"],
   "public_api": ["slugify"],
