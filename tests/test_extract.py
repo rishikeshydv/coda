@@ -244,3 +244,30 @@ def test_coda_extract_missing_file_fails_cleanly():
         env={**os.environ, 'PYTHONPATH': str(_ROOT)})
     assert result.returncode == 1
     assert 'cannot read' in result.stderr
+
+
+def _artifact_names(line):
+    [item] = rules.extract(f'## Steps\n- {line}\n', 'p.md')
+    return [c.params['name'] for c in item.checks
+            if c.kind == 'artifact' and 'name' in c.params]
+
+
+def test_a_name_the_sentence_only_mentions_is_not_a_deliverable():
+    # Found by running Coda on a real project: `log_level` was an existing
+    # field, and demanding it be defined blocked correct work three times.
+    assert _artifact_names(
+        'Add `LogLevel` to `crates/shared/src/lib.rs` parsing the `log_level` '
+        'setting into a typed value') == ['LogLevel']
+
+
+@pytest.mark.parametrize('line, names', [
+    ('Add `AppConfig` to `lib.rs` with a `from_env()` constructor',
+     ['AppConfig', 'from_env']),
+    ('Wire `RetryPolicy` into `Client.send` in `client.py`',
+     ['RetryPolicy', 'Client.send']),
+    ('Add `Store` and `Store.close()` to `store.go`', ['Store', 'Store.close']),
+    ('Add `Foo` to `a.py` plus `bar()` helper', ['Foo', 'bar']),
+    ('Add `Foo` to `a.py` that calls `bar()`', ['Foo']),
+])
+def test_names_introduced_as_part_of_the_work_are_deliverables(line, names):
+    assert _artifact_names(line) == names

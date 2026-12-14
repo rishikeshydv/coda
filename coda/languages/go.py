@@ -1,7 +1,8 @@
 """Go, through a tokenizer and a declaration matcher.
 
 Understands: `func` (including methods, qualified as `Receiver.Method`),
-`type`, `const` and `var` (single and grouped), exported names (capitalized),
+`type` (struct fields as `Struct.Field`), `const` and `var` (single and
+grouped), exported names (capitalized),
 `_test.go` test functions (`TestX`, `BenchmarkX`, `FuzzX`, `ExampleX`), and
 unconditional skips (`t.Skip*` directly in the test body; a skip inside an
 `if` is a conditional skip and is not counted).
@@ -205,8 +206,29 @@ def _declaration_group(tokens: list, index: int, keyword: str) -> list:
         following = tokens[position + 1][1]
         if following in ('struct', 'interface'):
             refined = following
-    return [Decl(name, None, refined, name[:1].isupper(),
-                 tokens[position][2])]
+    found = [Decl(name, None, refined, name[:1].isupper(),
+                  tokens[position][2])]
+    if refined == 'struct' and position + 2 < len(tokens) and (
+            tokens[position + 2][1] == '{'):
+        found.extend(_struct_fields(tokens, name, position + 2))
+    return found
+
+
+def _struct_fields(tokens: list, owner: str, open_index: int) -> list:
+    """Fields of `type Owner struct { ... }`: the first name on each line."""
+    close = match_closing(tokens, open_index, '{', '}')
+    fields, depth, previous_line = [], 0, tokens[open_index][2]
+    for token in tokens[open_index:close + 1]:
+        if token[1] in '{(':
+            depth += 1
+        elif token[1] in '})':
+            depth -= 1
+        elif (token[0] == 'ident' and depth == 1
+              and token[2] != previous_line):
+            fields.append(Decl(token[1], f'{owner}.{token[1]}', 'field',
+                               token[1][:1].isupper(), token[2]))
+        previous_line = token[2]
+    return fields
 
 
 def uses(text: str) -> dict:

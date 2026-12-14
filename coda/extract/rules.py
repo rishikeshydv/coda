@@ -151,6 +151,8 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
         targets = _REPLACEMENT.findall(text)
         symbols = [s for s in symbols if s in targets]
 
+    symbols = _deliverable_symbols(text, symbols)
+
     if not paths:  # Bare paths are inferred, so they are only 'derived'.
         bare = _BARE_PATH.findall(text)
         if bare and not tokens:
@@ -233,6 +235,30 @@ def _action_names_the_target(text: str) -> bool:
     before = rest.split('`', 1)[0]
     return not re.search(r'[.;:!?][\W_]*\s', before + ' ') and len(
         before.split()) <= 6
+
+
+_CONNECTOR = re.compile(
+    r'\b(?:with|and|plus|including|also|then|into|in|to|from|inside|onto)\b',
+    re.IGNORECASE)
+
+
+def _deliverable_symbols(text: str, symbols: list) -> list:
+    """Keeps the first code name, and later ones only if the text introduces
+    them as part of the work.
+
+    "Add `AppConfig` to `lib.rs` with a `from_env()` constructor" asks for
+    both names. "Add `LogLevel` to `lib.rs` parsing the `log_level` setting"
+    asks for `LogLevel` only: `log_level` is an existing thing the sentence
+    talks about, and demanding it be created would block correct work.
+    """
+    kept, previous_end = [], 0
+    for match in _BACKTICK.finditer(text):
+        token = match.group(1)
+        gap = text[previous_end:match.start()]
+        if token in symbols and (not kept or _CONNECTOR.search(gap)):
+            kept.append(token)
+        previous_end = match.end()
+    return kept
 
 
 _TEST_NAME = re.compile(r'^(?:test_|(?:Test|Benchmark|Fuzz|Example)(?:[A-Z0-9_]|$))')

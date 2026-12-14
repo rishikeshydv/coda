@@ -86,6 +86,33 @@
     {"text": "Run `go vet ./...` and check it is clean", "kinds": ["execution"]},
     {"text": "Update the README", "kinds": []}
   ],
+  "dumbledore-m2-slice": [
+    {"text": "Create `Cargo.toml` as a workspace whose members are the three crates below", "kinds": ["artifact"]},
+    {"text": "Add `AppConfig` to `crates/shared/src/lib.rs` with a `from_env()` constructor", "kinds": ["artifact", "artifact", "artifact", "reachability"]},
+    {"text": "Add `GraphStore` to `crates/graph/src/lib.rs` with an `open()` constructor", "kinds": ["artifact", "artifact", "artifact", "reachability"]},
+    {"text": "Add `health()` to `crates/api/src/lib.rs` returning the string \"ok\"", "kinds": ["artifact", "artifact", "reachability", "sensitivity"]},
+    {"text": "Add `test_health_is_ok` in `crates/api/src/lib.rs`", "kinds": ["artifact", "artifact"]},
+    {"text": "Wire `health()` into `main` in `crates/api/src/main.rs`", "kinds": ["artifact", "reachability"]},
+    {"text": "Run `cargo fmt --check` and confirm it passes", "kinds": ["execution"]},
+    {"text": "Run `cargo test --workspace --offline` and confirm it passes", "kinds": ["execution"]},
+    {"text": "Run `cargo clippy --workspace --offline -- -D warnings` and confirm it passes", "kinds": ["execution"]}
+  ],
+  "dumbledore-m2-part2": [
+    {"text": "Create `crates/jobs/src/lib.rs` as a library crate with its own `Cargo.toml`, added to the workspace", "kinds": ["artifact", "artifact"]},
+    {"text": "Create `crates/indexing/src/lib.rs` as a library crate with its own `Cargo.toml`, added to the workspace", "kinds": ["artifact", "artifact"]},
+    {"text": "Create `crates/analysis/src/lib.rs` as a library crate with its own `Cargo.toml`, added to the workspace", "kinds": ["artifact", "artifact"]},
+    {"text": "Create `rustfmt.toml` with the formatting rules", "kinds": ["artifact"]},
+    {"text": "Create `deny.toml` for dependency checks", "kinds": ["artifact"]},
+    {"text": "Create `.github/workflows/ci.yml` that runs formatting, clippy and tests", "kinds": ["artifact"]},
+    {"text": "Create `docker-compose.yml` for the graph store, the application database and artifact storage", "kinds": ["artifact"]},
+    {"text": "Create `docs/LOCAL_SETUP.md` explaining how to start the local stack", "kinds": ["artifact"]},
+    {"text": "Add `test_from_env_uses_defaults` in `crates/shared/src/lib.rs`", "kinds": ["artifact", "artifact"]},
+    {"text": "Add `LogLevel` to `crates/shared/src/lib.rs` parsing the `log_level` setting into a typed value", "kinds": ["artifact", "artifact", "reachability"]},
+    {"text": "Wire `LogLevel` into `AppConfig` in `crates/shared/src/lib.rs`", "kinds": ["artifact", "artifact", "reachability"]},
+    {"text": "Run `cargo test --workspace --offline` and confirm it passes", "kinds": ["execution"]},
+    {"text": "Run `cargo clippy --workspace --offline -- -D warnings` and confirm it passes", "kinds": ["execution"]},
+    {"text": "Run `cargo fmt --check` and confirm it passes", "kinds": ["execution"]}
+  ],
   "risky-commands": [
     {"text": "Run `rm -rf build/` to clean first", "kinds": ["execution"]},
     {"text": "Run `curl https://example.com/health` and confirm it returns 200", "kinds": ["execution"]},

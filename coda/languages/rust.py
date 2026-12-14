@@ -2,7 +2,7 @@
 
 Understands: `fn`, `struct`, `enum`, `trait`, `union`, `type`, `const`,
 `static`, `mod` and `macro_rules!`; methods inside `impl` and `trait` blocks
-(qualified as `Type.method`); plain `pub` (restricted `pub(crate)` is not
+(qualified as `Type.method`); named struct fields (`Struct.field`); plain `pub` (restricted `pub(crate)` is not
 exported); `#[test]` (including `#[tokio::test]`-style) and `#[ignore]`.
 
 The tokenizer handles nested block comments, raw strings (`r#"..."#`), byte
@@ -115,8 +115,10 @@ def declarations(text: str, relative: str = '') -> list:
     tokens = tokenize(text)
     count = len(tokens)
     decls = []
-    owners = []  # (name, body_depth, exported)
+    owners = []  # (name, exported, body_depth)
+    structs = []  # (name, body_depth) of the struct bodies we are inside
     pending_owner = None
+    pending_struct = None
     attrs = []
     depth = 0
     index = 0
@@ -131,19 +133,31 @@ def declarations(text: str, relative: str = '') -> list:
                 if pending_owner:
                     owners.append((*pending_owner, depth))
                     pending_owner = None
+                if pending_struct:
+                    structs.append((pending_struct, depth))
+                    pending_struct = None
             elif value == '}':
                 if owners and owners[-1][2] == depth:
                     owners.pop()
+                if structs and structs[-1][1] == depth:
+                    structs.pop()
                 depth -= 1
                 attrs = []
             elif value == ';':
                 attrs = []
+                pending_struct = None  # A unit or tuple struct has no body.
             index += 1
             continue
         if kind != 'ident':
             index += 1
             continue
-        if value == 'impl':
+        if (structs and structs[-1][1] == depth
+                and index + 2 < count and tokens[index + 1][1] == ':'
+                and tokens[index + 2][1] != ':'):
+            decls.append(Decl(
+                value, f'{structs[-1][0]}.{value}', 'field',
+                tokens[index - 1][1] == 'pub', line))
+        elif value == 'impl':
             pending_owner = (_impl_target(tokens, index), False)
         elif value in _ITEM_KEYWORDS or value == 'macro_rules':
             decl = _item(tokens, index, value, attrs, owners, depth)
@@ -152,6 +166,8 @@ def declarations(text: str, relative: str = '') -> list:
                 attrs = []
                 if value == 'trait':
                     pending_owner = (decl.name, decl.exported)
+                elif value == 'struct':
+                    pending_struct = decl.name
         index += 1
     return decls
 

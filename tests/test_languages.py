@@ -484,3 +484,36 @@ def test_every_language_module_follows_the_contract():
         assert callable(language.declarations) and callable(language.uses)
         assert callable(language.is_public_api)
     assert os.path.isdir(os.path.dirname(languages.__file__))
+
+
+# --- struct fields ----------------------------------------------------------
+
+def test_rust_struct_fields_are_declarations():
+    decls = _by_name(rust.declarations(
+        'pub struct AppConfig {\n    pub bind: String,\n    log_level: u8,\n}\n'
+        'struct Unit;\nstruct Tup(u32);\n'
+        'fn f() { let c = AppConfig { bind: String::new(), log_level: 1 }; }\n'
+        'impl AppConfig { pub fn new() -> Self { todo!() } }\n'))
+    assert decls['AppConfig.bind'].kind == 'field'
+    assert decls['AppConfig.bind'].exported
+    assert not decls['AppConfig.log_level'].exported
+    # A struct literal in a function body is not a field declaration.
+    assert [q for q in decls if q.endswith('.bind')] == ['AppConfig.bind']
+    assert 'Unit.x' not in decls and 'Tup.0' not in decls
+
+
+def test_go_struct_fields_are_declarations():
+    decls = _by_name(go.declarations(
+        'package a\n\ntype Server struct {\n\tAddr string\n\tport int\n}\n'
+        'func (s *Server) Start() {}\n', 'a/a.go'))
+    assert decls['Server.Addr'].exported and decls['Server.Addr'].kind == 'field'
+    assert not decls['Server.port'].exported
+
+
+def test_artifact_finds_fields_by_qualified_or_simple_name(tmp_path):
+    _write(tmp_path, 'src/lib.rs',
+           'pub struct AppConfig {\n    pub log_level: u8,\n}\n')
+    assert _art(tmp_path, kind='symbol', name='AppConfig.log_level')[0] == 'met'
+    assert _art(tmp_path, kind='symbol', name='log_level',
+                path='src/lib.rs')[0] == 'met'
+    assert _art(tmp_path, kind='symbol', name='AppConfig.missing')[0] == 'unmet'
