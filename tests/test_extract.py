@@ -119,6 +119,18 @@ def test_descriptive_prose_never_produces_a_blocking_item(line):
         assert item.confidence == 'derived', (item.text, item.checks)
 
 
+@pytest.mark.parametrize('token', ['Cargo.lock', 'go.sum', 'go.mod',
+                                   'yarn.lock', 'build.gradle', 'schema.proto'])
+def test_lockfiles_and_other_manifests_are_files_not_symbols(token):
+    # Found on a real agent-written plan: `Cargo.lock` was read as a code
+    # symbol and demanded a definition by that name.
+    [item] = rules.extract(f'## Steps\n- Add `{token}` to the repository\n',
+                           'p.md')
+    kinds = {(c.kind, c.params.get('kind')) for c in item.checks}
+    assert ('artifact', 'file') in kinds
+    assert not any(c.params.get('name') == token for c in item.checks)
+
+
 def test_the_thing_being_replaced_is_not_required_to_exist():
     [item] = rules.extract(
         '## Steps\n- Replace the `OLD_TOKEN` expression with `NEW_MODE`\n',

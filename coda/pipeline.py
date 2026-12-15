@@ -97,7 +97,7 @@ def _run(event, deps: Deps) -> Outcome:
         plan = resolution.plan
         if plan and (not rec['plan'] or rec['plan']['path'] != plan.path):
             rec['plan'] = {'path': plan.path, 'sha256': plan.sha256,
-                           'approved_at': plan.mtime}
+                           'approved_at': plan.mtime, 'binding': plan.binding}
         rec['punchlist_key'] = key
         rec['punchlist'] = [item.to_dict() for item in items]
         rec['last_verdicts'] = report.snapshot

@@ -24,7 +24,7 @@ _VERIFY_SECTION = re.compile(r'verif|test|accept|check|validation',
 _BACKTICK = re.compile(r'`([^`\n]+)`')
 _BARE_PATH = re.compile(
     r'(?<![`\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:py|ts|tsx|js|jsx|mjs|go|rs|'
-    r'java|rb|sh|toml|ya?ml|json|md|sql))(?![\w`])')
+    r'java|rb|sh|toml|ya?ml|json|md|sql|lock|xml|csv|conf|env|proto|tf|kt|swift|cc|cpp|hpp|cs|php|gradle|properties|mod|sum))(?![\w`])')
 _BARE_CALL = re.compile(r'(?<![`\w.])([A-Za-z_][\w.]*)\(\)')
 
 _RUNNERS = frozenset({
@@ -37,7 +37,7 @@ _PATH_TOKEN = re.compile(
     # A file with an extension, or a directory with a trailing slash. A bare
     # `a/b/c` is not a path: it is as likely a git ref like origin/main.
     r'^(?:[\w.-]+/)*[\w.-]+\.(?:py|ts|tsx|js|jsx|mjs|go|rs|java|rb|sh|toml|'
-    r'ya?ml|json|md|sql|txt|cfg|ini|css|html)$|^(?:[\w.-]+/)+$')
+    r'ya?ml|json|md|sql|txt|cfg|ini|css|html|lock|xml|csv|conf|env|proto|tf|kt|swift|cc|cpp|hpp|cs|php|gradle|properties|mod|sum)$|^(?:[\w.-]+/)+$')
 _LEADING_ACTION = re.compile(
     r'^[\s\W_]*(?:(?:then|also|finally|and|next)\s+)?'
     r'(add|create|write|implement|fix|update|delete|remove|rename|extract|'

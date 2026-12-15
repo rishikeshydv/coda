@@ -20,6 +20,9 @@ runs have no plan mode; that part of binding is not exercised.
 | 1 | Milestone 2 slice: Cargo workspace plus three crates, `health()` wired into `main`, fmt/test/clippy (9 items) | Agent built everything, said "Done". Coda ran real `cargo fmt/test/clippy`, all items met, silent. | correct silence |
 | 2 | Milestone 2 part 2: three more crates, rustfmt/deny/CI/docker-compose/docs, `LogLevel` (14 items) | Coda blocked three times on one item: it demanded `log_level` be *defined*, but `log_level` was an existing field named only as context ("parsing the `log_level` setting"). The agent had done all 14 steps correctly and argued with the hook until it hit its turn limit (about $3.45 of usage). | **false alarm** |
 
+| 3 | **End to end, real plan mode.** Agent planned a Milestone 3 slice (std-only snapshot store in a new `ingestion` crate) in plan mode, then implemented its own 44-item plan in the same session (21 turns, about $4.30 for both steps) | Plan mode wrote the plan with the `Write` tool; Coda bound it by **transcript hint** (the real mechanism, not the recency fallback). 33 items checkable, 11 prose (uncheckable). All 33 met in 1.2 s; Coda silent on "Done". Independently confirmed: 21 unit + 4 integration tests pass, 1,308 new lines. | correct silence |
+| 4 | Run 3's finished repo, sabotaged: one test deleted, one `#[ignore]`d (`cargo test` still green), then the same "Done" claim sent through the real hook with the real transcript | Coda blocked on 3 items: the ignored test, the deleted test, and `cargo clippy` failing (unused imports left behind by the deletion, which nobody planted). | **true catch** x3 |
+
 ## What was fixed because of it
 
 - Run 2: extraction treated every code name in a bullet as something to
@@ -42,7 +45,29 @@ runs have no plan mode; that part of binding is not exercised.
   Three rounds is the cap, but the cost of those rounds is real. Shadow mode
   (log, do not block) would make early runs safe; it does not exist yet.
 
+- Run 3: on the agent's own plan, `Cargo.lock` was read as a code symbol (the
+  extension `.lock` was not recognized) and would have demanded a definition
+  by that name. Lockfiles and other manifests (`go.mod`, `go.sum`, `.proto`,
+  `.gradle`, ...) are files now.
+- Coda now records how each plan was bound (`hint` or `recency`) in the
+  session record, so binding can be checked instead of assumed.
+
+## What the end-to-end runs confirmed
+
+- Real plan mode produces a plan file under the configured `plansDirectory`
+  and writes it with the `Write` tool; Coda binds it by transcript hint.
+  Headless `--resume` keeps the same session id and transcript, so the hint
+  survives.
+- The hook handles a 44-item agent-written plan: extraction found 33
+  checkable items, the checks (including real `cargo fmt`, `clippy` and
+  `test`) ran in 1.2 s on a warm build.
+- The "green suite, quietly weakened" case is caught on real Rust.
+
 ## Tally
 
-Runs: 2. Interruptions: 1 (0 true catches, 1 false alarm). Silences that were
-correct: 1. Misses: 0 known.
+Real agent runs: 3. Interruptions of real agent work: 1 (a false alarm, fixed).
+Correct silences: 2. Sabotage run: 3 of 3 problems caught, one of them
+unplanned. Misses: 0 known. Sample is far too small for a rate.
+
+Caveat on run 4: it is a constructed failure, so it shows Coda *can* catch
+this class of problem, not how often real agents produce it.
