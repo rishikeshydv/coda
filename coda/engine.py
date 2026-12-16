@@ -16,7 +16,7 @@ from coda.model import Verdict
 _MAX_PARALLEL = 4
 _POLL_SECONDS = 0.005
 _MAX_OBSERVED = 900
-_RANK = {'unmet': 0, 'error': 1, 'met': 2, 'uncheckable': 3}
+_RANK = {'unmet': 0, 'error': 1, 'met': 2, 'uncheckable': 3, 'advisory': 4}
 
 
 def run_checks(items: list, context) -> list:
@@ -43,8 +43,10 @@ def run_checks(items: list, context) -> list:
             verdicts.append(Verdict(item.id, 'uncheckable',
                                     item.uncheckable_reason or '', ''))
             continue
+        strict = bool(getattr(context.config, 'strict_reachability', False))
         verdicts.append(_combine(item, [
-            (check.kind, *results[(item.id, index)])
+            (check.kind, *results[(item.id, index)],
+             bool(check.params.get('advisory')) and not strict)
             for index, check in enumerate(item.checks)]))
     return verdicts
 
@@ -52,10 +54,37 @@ def run_checks(items: list, context) -> list:
 def _combine(item, outcomes: list) -> Verdict:
     """Merges one item's check outcomes into a single verdict.
 
+    Each outcome is (kind, status, observed, advisory).
+
     unmet beats error beats met beats uncheckable, so an item is met if at
     least one check proved it and none disproved it; checks that merely
     could not decide do not change a met verdict.
+
+    An *advisory* check (for instance "nothing calls this", when the plan
+    only asked for the thing to exist) never makes an item unmet. If it found
+    a problem and nothing else did, the verdict is `advisory`: worth saying,
+    not worth blocking.
     """
+    firm = [o for o in outcomes if not o[3]]
+    advisory_unmet = [o for o in outcomes if o[3] and o[1] == 'unmet']
+    if firm:
+        verdict = _decide(item, firm)
+        if advisory_unmet and verdict.status in ('met', 'uncheckable'):
+            return _advisory(item, advisory_unmet)
+        return verdict
+    if advisory_unmet:
+        return _advisory(item, advisory_unmet)
+    return _decide(item, outcomes)
+
+
+def _advisory(item, outcomes: list) -> Verdict:
+    kind, _, text, _ = outcomes[0]
+    return Verdict(item.id, 'advisory',
+                   f'{kind}: {text} (the plan did not ask for this, so it '
+                   'does not block)'[:_MAX_OBSERVED], kind)
+
+
+def _decide(item, outcomes: list) -> Verdict:
     best = min(outcomes, key=lambda o: _RANK[o[1]])
     status = best[1]
     deciding, seen_kinds = [], set()
@@ -63,7 +92,7 @@ def _combine(item, outcomes: list) -> Verdict:
         if outcome[1] == status and outcome[0] not in seen_kinds:
             seen_kinds.add(outcome[0])
             deciding.append(outcome)
-    observed = '; '.join(f'{kind}: {text}' for kind, _, text in deciding)
+    observed = '; '.join(f'{kind}: {text}' for kind, _, text, _ in deciding)
     return Verdict(item.id, status, observed[:_MAX_OBSERVED], best[0])
 
 

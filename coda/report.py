@@ -40,6 +40,9 @@ class Report:
                 continue
             self.snapshot[item.id] = {'status': verdict.status,
                                       'digest': digest(verdict.observed)}
+            if verdict.status == 'advisory':
+                self.warnings.append((item, verdict))
+                continue
             if verdict.status != 'unmet':
                 continue
             if item.confidence == 'explicit':
@@ -79,8 +82,8 @@ class Report:
             ids = ', '.join(item.id for item in self.resolved)
             lines.append(f'Now met: {ids}.')
         if self.warnings:
-            lines.append('Also noticed (not blocking, inferred rather than '
-                         'stated in the plan):')
+            lines.append('Also noticed (not blocking: inferred from the plan, '
+                         'or something it did not ask for):')
             for item, verdict in self.warnings:
                 lines.append(f'- [{item.id}] {_clip(item.text)}: '
                              f'{_clip(verdict.observed, 200)}')

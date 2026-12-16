@@ -2,7 +2,8 @@
 
 Understands: `fn`, `struct`, `enum`, `trait`, `union`, `type`, `const`,
 `static`, `mod` and `macro_rules!`; methods inside `impl` and `trait` blocks
-(qualified as `Type.method`); named struct fields (`Struct.field`); plain `pub` (restricted `pub(crate)` is not
+(qualified as `Type.method`); named struct fields (`Struct.field`); enum
+variants (`Enum.Variant`); plain `pub` (restricted `pub(crate)` is not
 exported); `#[test]` (including `#[tokio::test]`-style) and `#[ignore]`.
 
 The tokenizer handles nested block comments, raw strings (`r#"..."#`), byte
@@ -151,6 +152,11 @@ def declarations(text: str, relative: str = '') -> list:
         if kind != 'ident':
             index += 1
             continue
+        if value == 'use' and _is_use_statement(tokens, index):
+            decls.extend(_reexports(tokens, index))
+            while index < count and tokens[index][1] != ';':
+                index += 1  # The whole `use ...;` statement is handled.
+            continue
         if (structs and structs[-1][1] == depth
                 and index + 2 < count and tokens[index + 1][1] == ':'
                 and tokens[index + 2][1] != ':'):
@@ -168,8 +174,91 @@ def declarations(text: str, relative: str = '') -> list:
                     pending_owner = (decl.name, decl.exported)
                 elif value == 'struct':
                     pending_struct = decl.name
+                elif value == 'enum':
+                    decls.extend(_enum_variants(tokens, decl, index))
         index += 1
     return decls
+
+
+def _is_use_statement(tokens: list, index: int) -> bool:
+    """True for `use a::b;`, false for the `use<'a>` of `impl Trait + use<'a>`.
+
+    A statement starts an item: it follows the start of the file, a `;`, a
+    brace, an attribute's `]`, or a visibility (`pub`, `pub(crate)`), and is
+    not followed by `<`.
+    """
+    if index + 1 < len(tokens) and tokens[index + 1][1] == '<':
+        return False
+    return index == 0 or tokens[index - 1][1] in ('pub', ')', ';', '{', '}',
+                                                   ']')
+
+
+def _reexports(tokens: list, index: int) -> list:
+    """Names a `pub use a::{B, C as D};` statement makes available here.
+
+    Only `pub use` counts: a private `use` is an import, not a declaration.
+    The visible names are the last segment of each path, or its `as` alias.
+    """
+    if index == 0 or tokens[index - 1][1] not in ('pub', ')'):
+        return []
+    exported = _visibility(tokens, index)
+    names, position, count = [], index + 1, len(tokens)
+    while position < count and tokens[position][1] != ';':
+        kind, value, line = tokens[position]
+        following = tokens[position + 1][1] if position + 1 < count else ''
+        if kind == 'ident' and value not in ('crate', 'self', 'super', 'as'):
+            alias_next = following == 'as'
+            path_continues = following == ':'
+            if tokens[position - 1][1] == 'as':
+                names.append(Decl(value, None, 'reexport', exported, line))
+            elif not alias_next and not path_continues:
+                names.append(Decl(value, None, 'reexport', exported, line))
+        position += 1
+    return names
+
+
+def _enum_variants(tokens: list, enum_decl, keyword_index: int) -> list:
+    """Variants of an enum, qualified as `Enum.Variant`.
+
+    A variant is the first name of each comma-separated entry at the top
+    level of the body; names inside `( )`, `{ }`, `[ ]` and `< >` (field
+    types, struct-like variants) are not variants.
+    """
+    open_index = next(
+        (i for i in range(keyword_index, min(keyword_index + 200,
+                                              len(tokens)))
+         if tokens[i][1] == '{'), None)
+    if open_index is None:
+        return []
+    close = match_closing(tokens, open_index, '{', '}')
+    variants, nesting, expecting = [], 0, True
+    position = open_index + 1
+    while position < close:
+        kind, value, line = tokens[position]
+        if kind == 'punct' and value == '#' and nesting == 0 and expecting:
+            position = _skip_attribute(tokens, position)
+            continue
+        if kind == 'punct' and value in '({[<':
+            nesting += 1
+        elif kind == 'punct' and value in ')}]>':
+            nesting -= 1
+        elif kind == 'punct' and value == ',' and nesting == 0:
+            expecting = True
+        elif kind == 'ident' and nesting == 0 and expecting:
+            variants.append(Decl(value, f'{enum_decl.name}.{value}',
+                                 'variant', enum_decl.exported, line))
+            expecting = False
+        position += 1
+    return variants
+
+
+def _skip_attribute(tokens: list, index: int) -> int:
+    position = index + 1
+    if position < len(tokens) and tokens[position][1] == '!':
+        position += 1
+    if position < len(tokens) and tokens[position][1] == '[':
+        return match_closing(tokens, position, '[', ']') + 1
+    return index + 1
 
 
 def _attribute(tokens: list, index: int, attrs: list) -> int:
@@ -270,7 +359,8 @@ def uses(text: str) -> dict:
     index, count = 0, len(tokens)
     while index < count:
         kind, value, line = tokens[index]
-        if kind == 'ident' and value == 'use':
+        if kind == 'ident' and value == 'use' and _is_use_statement(
+                tokens, index):
             while index < count and tokens[index][1] != ';':
                 index += 1
             continue

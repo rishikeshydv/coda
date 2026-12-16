@@ -166,6 +166,46 @@ def _purge(args: argparse.Namespace) -> int:
     return 0
 
 
+def _log(args: argparse.Namespace) -> int:
+    """Shows what Coda did in each recorded session, in plain terms."""
+    import datetime
+    import glob
+    import json
+    home = args.home or paths.coda_home()
+    files = sorted(glob.glob(os.path.join(home, 'sessions', '*.json')),
+                   key=os.path.getmtime)
+    if not files:
+        print(f'No sessions recorded under {home}.')
+        return 0
+    for path in files:
+        try:
+            with open(path, 'r', encoding='utf-8') as record_file:
+                record = json.load(record_file)
+        except (OSError, ValueError):
+            continue
+        plan = record.get('plan') or {}
+        print(f'session {record.get("session_id", "?")}')
+        print(f'  repo:   {record.get("cwd") or "?"}')
+        print(f'  plan:   {os.path.basename(plan.get("path", "")) or "none"}'
+              f'  (found by: {plan.get("binding", "?")})')
+        print(f'  rounds: {record.get("rounds", 0)} sent back, '
+              f'{record.get("spent_seconds", 0):.1f}s of checking, '
+              f'{"RELEASED" if record.get("released") else "still active"}')
+        for entry in record.get('history', []):
+            when = datetime.datetime.fromtimestamp(entry['at']).strftime(
+                '%H:%M:%S')
+            counts = ', '.join(f'{n} {s}' for s, n in
+                               sorted(entry['counts'].items()))
+            print(f'  {when}  claim -> {entry["outcome"].upper():7s} '
+                  f'{entry["items"]} items ({counts}) in '
+                  f'{entry["seconds"]}s')
+            for blocker in entry['blockers']:
+                print(f'      [{blocker["id"]}] {blocker["text"]}')
+                print(f'          {blocker["observed"]}')
+        print()
+    return 0
+
+
 def _replay(args: argparse.Namespace) -> int:
     """Measures the false-done rate on past sessions, locally."""
     from coda import replay
@@ -222,6 +262,11 @@ def build_parser() -> argparse.ArgumentParser:
     purge = commands.add_parser('purge', help='delete Coda\'s state directory')
     purge.add_argument('--yes', action='store_true')
     purge.set_defaults(func=_purge)
+
+    log = commands.add_parser(
+        'log', help='show what Coda did in each recorded session')
+    log.add_argument('--home', help='Coda state directory (default ~/.coda)')
+    log.set_defaults(func=_log)
 
     replay = commands.add_parser(
         'replay', help='measure your false-done rate on past sessions')

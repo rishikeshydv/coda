@@ -26,6 +26,18 @@ def test_only_explicit_unmet_items_block():
     assert [i.id for i, _ in result.warnings] == ['p2']
 
 
+def test_advisory_findings_are_warnings_even_on_explicit_items():
+    result = _report({'p1': 'advisory', 'p2': 'unmet'})
+    assert [i.id for i, _ in result.blockers] == ['p2']
+    assert [i.id for i, _ in result.warnings] == ['p1']
+    assert 'did not ask for' in result.agent_text()
+
+
+def test_only_advisory_findings_means_nothing_blocks():
+    result = _report({'p1': 'advisory', 'p2': 'met'})
+    assert result.blockers == [] and len(result.warnings) == 1
+
+
 def test_error_and_uncheckable_never_block():
     result = _report({'p1': 'error', 'p2': 'uncheckable', 'p3': 'met'})
     assert result.blockers == [] and result.warnings == []

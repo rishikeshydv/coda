@@ -60,6 +60,9 @@ def check(check, item, context):
     if not definitions:
         # The artifact check reports a missing definition; do not double up.
         return 'uncheckable', f'no definition of {name} to trace'
+    if all(d.decl.kind in ('variant', 'field') for d in definitions):
+        return 'uncheckable', (f'{name} is a member of a type; it is used '
+                               'through that type, which is what to trace')
     if all(d.decl.is_test for d in definitions):
         return 'uncheckable', (f'{name} is a test: the test runner runs it, '
                                'other code does not call it')
@@ -78,8 +81,11 @@ def check(check, item, context):
     own = {d.relative for d in definitions}
     scanned = 0
     for relative in langs.iter_files(root, languages.extensions()):
-        if langs.is_test_path(relative) or langs.is_demo_path(
-                relative, config.demo_dirs):
+        # Tests and demos never count as callers... unless the plan itself
+        # says the use belongs in that very file ("... in tests/it.rs").
+        if targets is None and (langs.is_test_path(relative)
+                                or langs.is_demo_path(
+                                    relative, config.demo_dirs)):
             continue
         spans = None
         if targets is not None:

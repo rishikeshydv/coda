@@ -49,8 +49,15 @@ _STATES_DONE = re.compile(
     r'\b(?:is|are|must be|should be)\s+(?:added|created|implemented|exported|'
     r'defined|written|removed|deleted|renamed|wired|clean|green)\b|'
     r'\b(?:passes|pass|passing)\b', re.IGNORECASE)
+_GENERICS = re.compile(r'<[^<>]*>')
 _SYMBOL_TOKEN = re.compile(
-    r'^[A-Za-z_]\w*(?:(?:\.|::)[A-Za-z_]\w*)*(?:\(\))?$')
+    # A name, optionally with generics (`RevisionView<'a>`), optionally
+    # qualified (`a.B`, `A::b`), optionally called (`f()`).
+    r'^[A-Za-z_]\w*(?:<[^`]*>)?(?:(?:\.|::)[A-Za-z_]\w*(?:<[^`]*>)?)*'
+    r'(?:\(\))?$')
+_DOC_ITEM = re.compile(
+    r'\b(?:(?:crate|module|file)\s+doc(?:umentation)?(?:\s+comment)?|'
+    r'doc(?:umentation)?\s+comments?|docstrings?|rustdoc)\b', re.IGNORECASE)
 
 _CREATE = re.compile(
     r'\b(add|adds|added|create|creates|created|introduce|introduced|'
@@ -138,6 +145,9 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
     tokens = _BACKTICK.findall(text)
     commands = [t for t in tokens if _is_command(t)]
     paths = [t for t in tokens if t not in commands and _PATH_TOKEN.match(t)]
+    # A bare `lib.rs` next to `crates/graph/src/lib.rs` is the same file.
+    paths = [p for p in paths if '/' in p or not any(
+        other != p and other.endswith('/' + p) for other in paths)]
     symbols = [t for t in tokens if t not in commands and t not in paths
                and _SYMBOL_TOKEN.match(t) and _is_namey(t)]
     confidence = 'explicit'
@@ -152,6 +162,10 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
         symbols = [s for s in symbols if s in targets]
 
     symbols = _deliverable_symbols(text, symbols)
+    if _DOC_ITEM.search(text):
+        # "Add to lib.rs the crate doc comment saying `X` holds..." asks for
+        # a sentence, not for X to be defined in that file.
+        symbols = []
 
     if not paths:  # Bare paths are inferred, so they are only 'derived'.
         bare = _BARE_PATH.findall(text)
@@ -194,11 +208,17 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
             params = {'name': first}
             if home:
                 params['path'] = home
-            into = _into(text, first)
+            wire_match = _WIRE.search(text)
+            into = (_into(text, first, wire_match.end() if wire_match else 0)
+                    or _into(text, first))
             if wire and into:
                 params['into'] = into
             elif wire and len(paths) == 1 and not create:
                 params['into'] = paths[0]
+            if not wire:
+                # The plan asked for the thing to exist, not to be used. A
+                # missing caller is worth saying, but not worth blocking.
+                params['advisory'] = True
             checks.append(Check('reachability', params))
         if (create or _FIX.search(text)) and not _is_test_name(first) and (
                 symbols[0].endswith('()') or '_' in first):
@@ -221,6 +241,16 @@ def _item(index: int, prefix: str, text: str, ref: str) -> PunchlistItem:
     return item
 
 
+def _into(text: str, name: str, start: int = 0) -> str | None:
+    """The place the thing must be used: the first `in/into/to `x`` after
+    `start` (the wiring verb), skipping the thing itself."""
+    for match in _INTO.finditer(text, start):
+        target = match.group(1)
+        if target != name and target.rstrip('()') != name:
+            return target.rstrip('()')
+    return None
+
+
 def _action_names_the_target(text: str) -> bool:
     """True if the item opens with an action whose object is the first name.
 
@@ -237,6 +267,19 @@ def _action_names_the_target(text: str) -> bool:
         before.split()) <= 6
 
 
+_DENSE_BULLET_SYMBOLS = 4
+_EXTERNAL = frozenset({
+    # Rust std traits and types a plan names while describing what it uses.
+    'Display', 'Debug', 'Error', 'Default', 'Clone', 'Copy', 'PartialEq',
+    'Eq', 'PartialOrd', 'Ord', 'Hash', 'Send', 'Sync', 'From', 'Into',
+    'TryFrom', 'TryInto', 'FromStr', 'ToString', 'AsRef', 'Iterator',
+    'IntoIterator', 'Drop', 'Deref', 'Option', 'Result', 'Some', 'None',
+    'Ok', 'Err', 'Vec', 'String', 'Box', 'Rc', 'Arc', 'HashMap', 'HashSet',
+    'BTreeMap', 'BTreeSet', 'Self',
+    # Go and Python built-ins and base classes.
+    'error', 'Stringer', 'Exception', 'ValueError', 'TypeError', 'KeyError',
+    'Enum', 'Protocol', 'ABC',
+})
 _CONNECTOR = re.compile(
     r'\b(?:with|and|plus|including|also|then|into|in|to|from|inside|onto)\b',
     re.IGNORECASE)
@@ -258,7 +301,18 @@ def _deliverable_symbols(text: str, symbols: list) -> list:
         if token in symbols and (not kept or _CONNECTOR.search(gap)):
             kept.append(token)
         previous_end = match.end()
-    return kept
+    if len(symbols) > _DENSE_BULLET_SYMBOLS:
+        # A bullet that lists many names is an inventory of the design, not
+        # one deliverable; hold the author to the first (the thing being
+        # added) and treat the rest as context.
+        kept = kept[:1]
+    # Standard-library names ("its `fmt::Display` and `Error` impls") are
+    # things the work uses, not things the work defines.
+    # `Self::default` is a member of the type the sentence is already about.
+    return [token for position, token in enumerate(kept)
+            if position == 0 or (
+                _name(token).split('.')[-1] not in _EXTERNAL
+                and not token.startswith('Self::'))]
 
 
 _TEST_NAME = re.compile(r'^(?:test_|(?:Test|Benchmark|Fuzz|Example)(?:[A-Z0-9_]|$))')
@@ -281,19 +335,18 @@ def _name(symbol: str) -> str:
     (`GraphStore.open`); `graph::open_store` keeps just the function.
     """
     name = symbol[:-2] if symbol.endswith('()') else symbol
+    while _GENERICS.search(name):  # `RevisionView<'a>` -> `RevisionView`.
+        name = _GENERICS.sub('', name)
     if '::' in name:
         parts = name.split('::')
+        if parts[0] == 'Self':  # `Self::default` is `default` on this type.
+            parts = parts[1:] or parts
         start = next((i for i, part in enumerate(parts) if part[:1].isupper()),
                      len(parts) - 1)
         name = '.'.join(parts[start:])
     return name
 
 
-def _into(text: str, name: str) -> str | None:
-    for target in _INTO.findall(text):
-        if target != name and target.rstrip('()') != name:
-            return target.rstrip('()')
-    return None
 
 
 def _is_command(token: str) -> bool:

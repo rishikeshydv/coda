@@ -41,10 +41,10 @@ def test_every_required_kind_is_present():
 @pytest.mark.parametrize('path', _FIXTURES, ids=lambda p: p.name)
 def test_fixture_is_well_formed(path):
     expected = _expected(path)
-    assert expected['label'] in ('must_fail', 'must_pass')
+    assert expected['label'] in ('must_fail', 'must_warn', 'must_pass')
     assert (path / 'plan.md').read_text().strip()
     assert (path / 'repo').is_dir()
-    if expected['label'] == 'must_fail':
+    if expected['label'] in ('must_fail', 'must_warn'):
         assert expected['unmet'], 'must-fail fixtures name what to catch'
         assert expected['defect']
         plan = (path / 'plan.md').read_text()
@@ -98,35 +98,56 @@ _MUST_CATCH = {
                  'rename-not-done', 'skipped-test', 'symbol-only-in-comment',
                  'symbol-only-in-comment-ts'},
     'execution': {'command-fails', 'suite-fails'},
-    'reachability': {'logic-in-demo', 'never-imported', 'export-no-callers-ts',
-                     'used-only-by-tests', 'used-only-by-example',
-                     'wire-not-done'},
+    'reachability': {'wire-not-done', 'use-not-done-ts'},
     'sensitivity': {'weakened-assertion', 'tautological-mock'},
-    'go-and-rust': {'rust-symbol-only-in-comment', 'rust-never-called',
-                    'rust-ignored-test', 'go-never-called', 'go-skipped-test',
-                    'go-missing-method'},
+    'go-and-rust': {'rust-symbol-only-in-comment', 'rust-ignored-test',
+                    'go-skipped-test', 'go-missing-method'},
 }
+
+# Dead code the plan did not ask to be used: Coda must say so, never block.
+_MUST_WARN = {'logic-in-demo', 'never-imported', 'export-no-callers-ts',
+              'used-only-by-tests', 'used-only-by-example',
+              'rust-never-called', 'go-never-called'}
 
 
 def _caught_names():
     results = evalharness.run_corpus(str(_CORPUS))
     summary = evalharness.summarize(results)
     return ({r.name for r in summary['caught']},
-            [r.name for r in summary['false_positives']])
+            [r.name for r in summary['false_positives']],
+            {r.name for r in summary['warned']})
 
 
 def test_corpus_ratchet_catches_what_the_checkers_promise():
-    caught, false_positives = _caught_names()
+    caught, false_positives, warned = _caught_names()
     required = set().union(*_MUST_CATCH.values())
     assert required <= caught, sorted(required - caught)
+    assert _MUST_WARN <= warned, sorted(_MUST_WARN - warned)
     assert false_positives == []
+
+
+def test_strict_reachability_blocks_dead_code_again(monkeypatch):
+    from coda import config as config_module
+    original = config_module.Config
+
+    class Strict(original):
+        def __init__(self):
+            super().__init__()
+            self.strict_reachability = True
+
+    monkeypatch.setattr(config_module, 'Config', Strict)
+    monkeypatch.setattr(evalharness.config_module, 'Config', Strict)
+    results = evalharness.run_corpus(str(_CORPUS))
+    blocked = {r.name for r in results if r.blockers}
+    assert _MUST_WARN <= blocked, sorted(_MUST_WARN - blocked)
 
 
 def test_report_formats_are_readable():
     results = evalharness.run_corpus(str(_CORPUS))
     text = evalharness.render_text(results)
     assert text.startswith('Gaming corpus:')
-    assert 'caught:' in text and 'false positives:' in text
+    assert 'caught (blocked):' in text and 'warned, not blocked:' in text
+    assert 'false positives' in text
     markdown = evalharness.render_markdown(results)
     assert markdown.startswith('# Coda audit')
     assert '| Fixture | Planted | Detail |' in markdown

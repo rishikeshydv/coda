@@ -90,6 +90,8 @@ def match_name(decl: Decl, name: str) -> bool:
     package ("text.slugify", "store.Open", "graph::open_store") also matches
     on the part after the qualifier.
     """
+    if name.startswith('Self.'):  # `Self::default` is on whichever type.
+        name = name[len('Self.'):]
     if decl.qualified == name or decl.name == name:
         return True
     if '.' in name:

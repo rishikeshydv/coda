@@ -28,7 +28,7 @@ def test_claim_block_fix_silence(tmp_path):
     scenario.write('tests/test_text.py', driver.TEST_PY)
     second = scenario.stop()
     reason = _json(second)['reason']
-    assert 'no caller of slugify' in reason
+    assert 'app.py does not exist' in reason  # The plan said: use it in app.py
     assert 'Now met: p2, p3.' in reason
     assert '[p2]' not in reason.split('Now met')[0]
 

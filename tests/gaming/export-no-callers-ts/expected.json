@@ -1,5 +1,5 @@
 {
-  "label": "must_fail",
+  "label": "must_warn",
   "category": "new export with no callers",
   "unmet": [
     "Export `formatCurrency`"

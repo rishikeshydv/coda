@@ -510,6 +510,80 @@ def test_go_struct_fields_are_declarations():
     assert not decls['Server.port'].exported
 
 
+_ENUM = '''
+pub enum EdgeError {
+    /// No candidates at all.
+    NoCandidates,
+    #[allow(dead_code)]
+    SingleCandidate { target: String, extra: Vec<(u32, u32)> },
+    Wrapped(std::collections::HashMap<String, u32>),
+    Coded = 4,
+}
+enum Hidden { A, B }
+'''
+
+
+def test_rust_enum_variants_are_declarations_and_their_field_types_are_not():
+    decls = _by_name(rust.declarations(_ENUM))
+    for name in ('NoCandidates', 'SingleCandidate', 'Wrapped', 'Coded'):
+        assert f'EdgeError.{name}' in decls
+        assert decls[f'EdgeError.{name}'].kind == 'variant'
+    assert decls['EdgeError.NoCandidates'].exported
+    assert not decls['Hidden.A'].exported
+    inner = [q for q in decls if q.startswith('EdgeError.')]
+    assert sorted(inner) == sorted(f'EdgeError.{n}' for n in (
+        'NoCandidates', 'SingleCandidate', 'Wrapped', 'Coded'))
+
+
+_PRECISE_CAPTURE = '''
+pub struct View<'a> { edges: &'a [u32] }
+
+impl<'a> View<'a> {
+    pub fn outgoing(&self) -> impl Iterator<Item = &'a u32> + use<'a> {
+        self.edges.iter()
+    }
+
+    pub fn incoming(&self) -> impl Iterator<Item = &'a u32> + use<'a> {
+        self.edges.iter().rev()
+    }
+
+    pub fn count(&self) -> usize { self.edges.len() }
+}
+
+use std::fmt;
+pub use inner::Thing;
+'''
+
+
+def test_precise_capturing_use_is_not_a_use_statement():
+    # Found on real agent code: `+ use<'a>` was read as `use ...;` and threw
+    # off brace tracking, so the methods after it lost their impl.
+    decls = _by_name(rust.declarations(_PRECISE_CAPTURE))
+    for name in ('View.outgoing', 'View.incoming', 'View.count'):
+        assert decls[name].kind == 'method', sorted(decls)
+    assert 'Thing' in decls and decls['Thing'].kind == 'reexport'
+    assert 'fmt' not in decls  # A private `use` is an import, not a name.
+
+
+def test_precise_capturing_does_not_hide_later_uses():
+    uses = rust.uses(_PRECISE_CAPTURE + 'fn run(v: &View) { v.incoming(); }\n')
+    assert 'incoming' in uses and 'count' in uses or 'incoming' in uses
+
+
+def test_artifact_finds_enum_variants(tmp_path):
+    _write(tmp_path, 'src/edge.rs', _ENUM)
+    assert _art(tmp_path, kind='symbol',
+                name='EdgeError::NoCandidates')[0] == 'met'
+    assert _art(tmp_path, kind='symbol',
+                name='EdgeError.Missing')[0] == 'unmet'
+
+
+def test_self_prefixed_names_match_any_type(tmp_path):
+    _write(tmp_path, 'src/g.rs',
+           'impl RepositoryGraph { pub fn default() -> Self { todo!() } }\n')
+    assert _art(tmp_path, kind='symbol', name='Self.default')[0] == 'met'
+
+
 def test_artifact_finds_fields_by_qualified_or_simple_name(tmp_path):
     _write(tmp_path, 'src/lib.rs',
            'pub struct AppConfig {\n    pub log_level: u8,\n}\n')

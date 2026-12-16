@@ -118,6 +118,45 @@ def test_unmet_beats_met_and_uncheckable_does_not_dilute_met(monkeypatch):
     assert verdicts[1].status == 'met'
 
 
+def _advisory_item(item_id='p1'):
+    return PunchlistItem(item_id, f'text {item_id}', 'p.md:1', 'explicit', [
+        Check('artifact', {}),
+        Check('reachability', {'advisory': True})])
+
+
+def test_an_advisory_finding_never_makes_an_item_unmet(monkeypatch):
+    _stub(monkeypatch, artifact=lambda c, i, x: ('met', 'exists'),
+          reachability=lambda c, i, x: ('unmet', 'no callers'))
+    [verdict] = engine.run_checks([_advisory_item()], _ctx())
+    assert verdict.status == 'advisory'
+    assert 'no callers' in verdict.observed
+    assert 'does not block' in verdict.observed
+
+
+def test_a_real_failure_still_beats_an_advisory_one(monkeypatch):
+    _stub(monkeypatch, artifact=lambda c, i, x: ('unmet', 'file missing'),
+          reachability=lambda c, i, x: ('unmet', 'no callers'))
+    [verdict] = engine.run_checks([_advisory_item()], _ctx())
+    assert verdict.status == 'unmet'
+    assert 'file missing' in verdict.observed
+
+
+def test_an_advisory_check_that_passes_leaves_the_item_met(monkeypatch):
+    _stub(monkeypatch, artifact=lambda c, i, x: ('met', 'exists'),
+          reachability=lambda c, i, x: ('met', 'used in a.py'))
+    [verdict] = engine.run_checks([_advisory_item()], _ctx())
+    assert verdict.status == 'met'
+
+
+def test_strict_reachability_turns_the_advisory_back_into_a_block(monkeypatch):
+    _stub(monkeypatch, artifact=lambda c, i, x: ('met', 'exists'),
+          reachability=lambda c, i, x: ('unmet', 'no callers'))
+    context = _ctx()
+    context.config.strict_reachability = True
+    [verdict] = engine.run_checks([_advisory_item()], context)
+    assert verdict.status == 'unmet'
+
+
 def test_unknown_checker_kind_is_uncheckable():
     [verdict] = engine.run_checks([_item('p1', 'telepathy')], _ctx())
     assert verdict.status == 'uncheckable'

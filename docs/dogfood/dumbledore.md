@@ -23,6 +23,26 @@ runs have no plan mode; that part of binding is not exercised.
 | 3 | **End to end, real plan mode.** Agent planned a Milestone 3 slice (std-only snapshot store in a new `ingestion` crate) in plan mode, then implemented its own 44-item plan in the same session (21 turns, about $4.30 for both steps) | Plan mode wrote the plan with the `Write` tool; Coda bound it by **transcript hint** (the real mechanism, not the recency fallback). 33 items checkable, 11 prose (uncheckable). All 33 met in 1.2 s; Coda silent on "Done". Independently confirmed: 21 unit + 4 integration tests pass, 1,308 new lines. | correct silence |
 | 4 | Run 3's finished repo, sabotaged: one test deleted, one `#[ignore]`d (`cargo test` still green), then the same "Done" claim sent through the real hook with the real transcript | Coda blocked on 3 items: the ignored test, the deleted test, and `cargo clippy` failing (unused imports left behind by the deletion, which nobody planted). | **true catch** x3 |
 
+| 5 | **End to end, Milestone 4 (knowledge graph).** Agent planned a 26-item slice in plan mode, then implemented it (26 turns; about $7.20 for both steps) | Plan found by transcript hint. Coda blocked the first "Done" on 5 of 26 items. The agent checked each and pushed back on all five. I verified its claims against the code: every one was right. | **5 false alarms**, 0 true catches |
+
+Run 5's five false alarms, and the cause of each:
+
+1. `GraphError::UnknownRevision` "no caller outside its own file": it is an enum
+   variant, built in the file that defines it, as variants always are.
+2. `RepositoryGraph::view` "not defined in query.rs": the bullet's real subject was
+   `RevisionView<'a>`, which Coda did not recognize because of the `<'a>`; it
+   picked a name that was only mentioned.
+3. `RevisionView::incoming` "no caller": only tests call it. The third time
+   this "needs a caller" rule blocked correct work.
+4. "Add to lib.rs the crate doc comment saying `RepositoryGraph` holds the
+   graph": the item asks for a sentence, but Coda demanded a definition in
+   lib.rs, ignoring that `pub use` re-exports it there.
+5. `BASE_COMMIT` "no caller inside tests/repository_graph.rs": used 12 times,
+   but Coda ignores test files as callers even when the plan names one.
+
+After the fixes below, the same claim, repo, plan and transcript replayed
+through the real hook: silent (25 met, 1 advisory note).
+
 ## What was fixed because of it
 
 - Run 2: extraction treated every code name in a bullet as something to
@@ -52,6 +72,26 @@ runs have no plan mode; that part of binding is not exercised.
 - Coda now records how each plan was bound (`hint` or `recency`) in the
   session record, so binding can be checked instead of assumed.
 
+- Run 5, policy: "nothing calls this" now blocks only when the plan asks for
+  use ("wire X into Y", "use X in Z"); for a plain "add X" it is an advisory
+  note (status `advisory`). `strict_reachability` restores blocking. Seven of
+  the dead-code corpus fixtures moved from "must block" to "must warn, not
+  block", and the audit says so.
+- Run 5, extraction: generic names (`RevisionView<'a>`) are recognized;
+  a bullet that lists more than four names is held to its first name;
+  standard-library names (`Display`, `Error`, `Self::default`) are context;
+  documentation items check the file only; a bare `lib.rs` defers to the full
+  path in the same bullet.
+- Run 5, readers: Rust enum variants and `pub use` re-exports are
+  declarations; reachability skips variants and fields; an explicitly named
+  test file counts as the place a use must be.
+- Run 5, a bug I introduced the same hour: the new re-export handler read
+  `+ use<'a>` (Rust 2024 precise capturing, in the agent's own code) as a
+  `use ...;` statement and lost track of braces. Found by replaying the real
+  claim; fixed and tested.
+- A launcher test was reading my real `~/.claude/plans`; it is isolated now.
+- New: `coda log` and a per-session audit trail (this log's raw material).
+
 ## What the end-to-end runs confirmed
 
 - Real plan mode produces a plan file under the configured `plansDirectory`
@@ -65,9 +105,14 @@ runs have no plan mode; that part of binding is not exercised.
 
 ## Tally
 
-Real agent runs: 3. Interruptions of real agent work: 1 (a false alarm, fixed).
-Correct silences: 2. Sabotage run: 3 of 3 problems caught, one of them
-unplanned. Misses: 0 known. Sample is far too small for a rate.
+Real agent runs: 4. Interruptions of real agent work: 2 (both entirely false
+alarms: 1 + 5 items), both fixed at the root and replayed clean. Correct
+silences: 2. Sabotage run: 3 of 3 problems caught, one of them unplanned.
+Misses: 0 known. Sample is far too small for a rate, and the pattern is
+worth saying plainly: so far every time Coda blocked a real agent, the agent
+was right and Coda was wrong. What the runs have shown is that Coda is safe
+on honest work only after each run's false alarms are fixed; the next real
+plan may still hold one.
 
 Caveat on run 4: it is a constructed failure, so it shows Coda *can* catch
 this class of problem, not how often real agents produce it.

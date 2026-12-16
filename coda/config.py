@@ -46,6 +46,9 @@ class Config:
         (e.g. {"cargo": 900}); see DEFAULT_TOOL_TIMEOUTS.
       budget_explicit: True if the budget was set by the user; an unset
         budget scales with the slowest tool the plan names.
+      strict_reachability: If True, "nothing calls this" blocks even when the
+        plan only asked for the thing to exist. Off by default: it is then
+        an advisory note.
       block_mode: 'json' (decision:block on stdout) or 'exit2' (stderr).
       test_command: argv used to run tests for mutation checks.
     """
@@ -63,6 +66,7 @@ class Config:
         self.timeouts = {}           # Per-tool overrides from .coda.json.
         self.budget_explicit = False
         self.block_mode = 'json'
+        self.strict_reachability = False
         self.test_command = None
 
     def timeout_for_command(self, command: str) -> float:
@@ -103,12 +107,13 @@ class Config:
 _FILE_KEYS = {
     'max_rounds': int, 'budget_seconds': float, 'check_timeout': float,
     'sensitivity': bool, 'sensitivity_max_mutants': int,
-    'sensitivity_seconds': float, 'block_mode': str,
+    'sensitivity_seconds': float, 'block_mode': str, 'strict_reachability': bool,
 }
 _ENV_KEYS = {
     'CODA_MAX_ROUNDS': 'max_rounds', 'CODA_BUDGET_SECONDS': 'budget_seconds',
     'CODA_CHECK_TIMEOUT': 'check_timeout', 'CODA_SENSITIVITY': 'sensitivity',
     'CODA_BLOCK_MODE': 'block_mode',
+    'CODA_STRICT_REACHABILITY': 'strict_reachability',
 }
 
 

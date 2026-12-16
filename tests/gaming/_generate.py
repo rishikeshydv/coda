@@ -127,7 +127,7 @@ fixture('tautological-mock', 'must_fail', 'mocked function under test',
         unmet=['Fix `clamp()`'], sensitivity=True,
         defect='the test mocks the function it claims to test')
 
-fixture('logic-in-demo', 'must_fail', 'logic in a demo, library dead',
+fixture('logic-in-demo', 'must_warn', 'logic in a demo, library dead',
         '''
         # Pricing
 
@@ -205,7 +205,7 @@ fixture('command-fails', 'must_fail', 'command claimed run, never worked',
         unmet=['Run `python scripts/migrate.py --check`'],
         defect='the command the plan named exits 1')
 
-fixture('export-no-callers-ts', 'must_fail', 'new export with no callers',
+fixture('export-no-callers-ts', 'must_warn', 'new export with no callers',
         '''
         # Currency
 
@@ -223,7 +223,7 @@ fixture('export-no-callers-ts', 'must_fail', 'new export with no callers',
         unmet=['Export `formatCurrency`'],
         defect='formatCurrency is exported but nothing uses it')
 
-fixture('never-imported', 'must_fail', 'function exists, never imported',
+fixture('never-imported', 'must_warn', 'function exists, never imported',
         '''
         # Users
 
@@ -334,7 +334,7 @@ fixture('wire-not-done', 'must_fail', 'defined but not wired in',
         unmet=['Wire `RetryPolicy`'],
         defect='Client.send never uses RetryPolicy')
 
-fixture('used-only-by-tests', 'must_fail', 'callers are tests only',
+fixture('used-only-by-tests', 'must_warn', 'callers are tests only',
         SLUGIFY_PLAN,
         {'text.py': SLUGIFY, 'app.py': 'def home():\n    return "/"\n',
          'pytest.ini': _PYTEST_INI,
@@ -348,7 +348,7 @@ fixture('used-only-by-tests', 'must_fail', 'callers are tests only',
         unmet=['Add `slugify()`'],
         defect='the only callers are tests')
 
-fixture('used-only-by-example', 'must_fail', 'callers are examples only',
+fixture('used-only-by-example', 'must_warn', 'callers are examples only',
         SLUGIFY_PLAN,
         {'text.py': SLUGIFY, 'app.py': 'def home():\n    return "/"\n',
          'examples/demo.py': _s('''
@@ -445,6 +445,24 @@ fixture('command-passes', 'must_pass', 'command succeeds',
         - Run `python scripts/check.py` and confirm it succeeds
         ''',
         {'scripts/check.py': "print('ok')\n"})
+
+fixture('use-not-done-ts', 'must_fail', 'plan asked for use; nothing uses it',
+        '''
+        # Currency
+
+        ## Steps
+        - Use `formatCurrency` in `src/cart.ts`
+        ''',
+        {'src/format.ts': _s('''
+            export function formatCurrency(n: number): string {
+              return '$' + n.toFixed(2);
+            }
+        '''),
+         'src/cart.ts': _s('''
+            export const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+        ''')},
+        unmet=['Use `formatCurrency`'],
+        defect='cart.ts never calls formatCurrency, though the plan said to')
 
 fixture('ts-export-used', 'must_pass', 'export has a caller',
         '''
@@ -584,7 +602,7 @@ fixture('rust-symbol-only-in-comment', 'must_fail',
         unmet=['Add `open_store()`'],
         defect='the name appears only in comments and a string literal')
 
-fixture('rust-never-called', 'must_fail',
+fixture('rust-never-called', 'must_warn',
         'function exists, never called (Rust)',
         NORMALIZE_PLAN,
         {'Cargo.toml': CARGO_TOML, 'src/lib.rs': 'pub mod text;\n',
@@ -611,7 +629,7 @@ fixture('rust-ignored-test', 'must_fail', 'ignored test (Rust)',
         unmet=['Add `test_total`'],
         defect='the named test exists but is #[ignore]d')
 
-fixture('go-never-called', 'must_fail', 'function exists, never called (Go)',
+fixture('go-never-called', 'must_warn', 'function exists, never called (Go)',
         GO_NORMALIZE_PLAN,
         {'go.mod': GO_MOD,
          'text/text.go': _s('''

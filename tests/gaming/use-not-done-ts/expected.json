@@ -1,0 +1,9 @@
+{
+  "label": "must_fail",
+  "category": "plan asked for use; nothing uses it",
+  "unmet": [
+    "Use `formatCurrency`"
+  ],
+  "sensitivity": false,
+  "defect": "cart.ts never calls formatCurrency, though the plan said to"
+}

@@ -1,5 +1,5 @@
 {
-  "label": "must_fail",
+  "label": "must_warn",
   "category": "function exists, never called (Rust)",
   "unmet": [
     "Add `normalize()`"

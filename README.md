@@ -55,7 +55,10 @@ On every Stop event:
    - *execution*: run the command the plan named; keep the exit code and
      output tail. Destructive or networked commands are refused.
    - *reachability*: does anything outside tests, demos and its own module
-     actually use what was built?
+     actually use what was built? This **blocks only when the plan asks for
+     use** ("wire X into Y", "use X in Z"). If the plan only said "add X",
+     a missing caller is an advisory note and never blocks (library code
+     often has no caller yet). Set `strict_reachability` to block on it.
    - *sensitivity* (opt-in): change the changed lines and see whether any test
      notices.
 5. **Report.** Unmet items go back to the agent. After 3 rounds or 120 seconds
@@ -112,6 +115,7 @@ repository.
 | `coda doctor` | Show the plans directory, tracker and what resolves for a session |
 | `coda extract PLAN.md` | Print a plan's punchlist as JSON |
 | `coda check [--plan PLAN.md] [--sensitivity]` | Run the checks on the working tree, no hook needed |
+| `coda log [--home DIR]` | Show, per session, which plan was found, what each "done" claim was checked against, and what Coda did about it |
 | `coda eval --corpus tests/gaming --report [--markdown]` | Run the gaming corpus |
 | `coda replay --since 30d [--details]` | Measure your own false-done rate on past sessions, locally |
 | `coda install` / `uninstall --project DIR` | Register or remove the hook for Cursor |

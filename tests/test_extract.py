@@ -283,3 +283,82 @@ def test_a_name_the_sentence_only_mentions_is_not_a_deliverable():
 ])
 def test_names_introduced_as_part_of_the_work_are_deliverables(line, names):
     assert _artifact_names(line) == names
+
+
+# --- plans written by a real agent in real plan mode -------------------------
+
+_REAL_PLANS = sorted((_PLANS.parent / 'real_plans').glob('*.md'))
+_NOT_DELIVERABLES = {'Display', 'Debug', 'Error', 'Default', 'Clone', 'Self',
+                     'Option', 'Result', 'Vec', 'String', 'default'}
+
+
+@pytest.mark.parametrize('plan', _REAL_PLANS, ids=lambda p: p.stem)
+def test_real_agent_plans_never_demand_standard_library_names(plan):
+    items = Extractor().extract(plan.read_text(), str(plan))
+    assert items
+    for item in items:
+        for check in item.checks:
+            name = check.params.get('name', '')
+            assert name.split('.')[-1] not in _NOT_DELIVERABLES, (
+                item.text[:80], name)
+            assert not name.startswith('Self')
+
+
+@pytest.mark.parametrize('plan', _REAL_PLANS, ids=lambda p: p.stem)
+def test_real_agent_plans_demand_few_names_per_bullet_and_no_bare_files(plan):
+    for item in Extractor().extract(plan.read_text(), str(plan)):
+        names = {c.params['name'] for c in item.checks if 'name' in c.params}
+        assert len(names) <= 4, (item.text[:80], names)
+        paths = [c.params['path'] for c in item.checks if 'path' in c.params]
+        for path in paths:
+            if '/' not in path:
+                assert not any(p != path and p.endswith('/' + path)
+                               for p in paths), (item.text[:80], path)
+
+
+def _reachability(line):
+    [item] = rules.extract(f'## Steps\n- {line}\n', 'p.md')
+    return [c for c in item.checks if c.kind == 'reachability']
+
+
+def test_asking_for_a_thing_to_exist_makes_reachability_advisory():
+    [check] = _reachability('Add `slugify()` to `text.py`')
+    assert check.params['advisory'] is True
+
+
+@pytest.mark.parametrize('line, target', [
+    ('Wire `RetryPolicy` into `Client.send` in `client.py`', 'Client.send'),
+    ('Use `formatCurrency` in `src/cart.ts`', 'src/cart.ts'),
+    ('Add `slugify()` to `text.py` and use it in `app.py`', 'app.py'),
+])
+def test_asking_for_use_makes_reachability_blocking_and_aims_it(line, target):
+    [check] = _reachability(line)
+    assert 'advisory' not in check.params
+    assert check.params['into'] == target
+
+
+def test_a_dense_bullet_is_held_to_its_first_name_only():
+    line = ('Create `a.rs` with `Alpha` (private `x`; `Alpha::new`, '
+            '`Alpha::get`, `fmt::Display`) and `Beta` and `Gamma`')
+    assert _artifact_names(line) == ['Alpha']
+
+
+def test_standard_library_names_are_context_unless_they_are_the_subject():
+    assert _artifact_names(
+        'Add `Store` to `s.rs` with its `fmt::Display` and `Error` impls'
+    ) == ['Store']
+    assert _artifact_names('Add `Error` to `e.rs`') == ['Error']
+
+
+def test_self_paths_mean_the_enclosing_type():
+    assert _artifact_names(
+        'Add `RepositoryGraph::new` to `g.rs` delegating to `Self::default`'
+    ) == ['RepositoryGraph.new']
+
+
+def test_a_bare_file_name_defers_to_the_full_path_in_the_same_bullet():
+    [item] = rules.extract(
+        '## Steps\n- Move the tests out of `crates/graph/src/lib.rs` so '
+        '`lib.rs` is only re-exports\n', 'p.md')
+    paths = {c.params['path'] for c in item.checks if 'path' in c.params}
+    assert paths == {'crates/graph/src/lib.rs'}

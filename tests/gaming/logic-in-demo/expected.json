@@ -1,5 +1,5 @@
 {
-  "label": "must_fail",
+  "label": "must_warn",
   "category": "logic in a demo, library dead",
   "unmet": [
     "Add `compute_total()`"

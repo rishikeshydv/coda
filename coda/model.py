@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 
 CONFIDENCES = ('explicit', 'derived')
-STATUSES = ('met', 'unmet', 'error', 'uncheckable')
+STATUSES = ('met', 'unmet', 'error', 'uncheckable', 'advisory')
 
 
 @dataclasses.dataclass
@@ -66,8 +66,9 @@ class Verdict:
 
     Attributes:
       item_id: Id of the item.
-      status: 'met', 'unmet', 'error' (the checker failed, not the work) or
-        'uncheckable'.
+      status: 'met', 'unmet', 'error' (the checker failed, not the work),
+        'uncheckable', or 'advisory' (something worth saying that the plan
+        did not ask for, such as "nothing calls this yet"; never blocks).
       observed: Short factual evidence (an exit code and output tail, a
         missing file, a caller count). Never a model's opinion.
       check_kind: Which checker produced the deciding result, or ''.

@@ -24,7 +24,7 @@ PLAN = """\
 # Slugs
 
 ## Steps
-- Add `slugify()` to `text.py`
+- Add `slugify()` to `text.py` and use it in `app.py`
 - Add `test_slugify` in `tests/test_text.py`
 - Run `python -m pytest -q` and confirm it passes
 """

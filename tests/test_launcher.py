@@ -27,7 +27,9 @@ def _payload(message):
 
 
 def _run(stdin, tmp_path, debug=False, env_extra=None):
-    env = {**os.environ, 'CODA_HOME': str(tmp_path), **(env_extra or {})}
+    env = {**os.environ, 'CODA_HOME': str(tmp_path),
+           'CODA_CLAUDE_DIR': str(tmp_path / 'no-claude-dir'),
+           **(env_extra or {})}
     env.pop('CODA_DEBUG', None)
     if debug:
         env['CODA_DEBUG'] = '1'

@@ -5,7 +5,7 @@ Plan the session approved:
     # Slugs
     
     ## Steps
-    - Add `slugify()` to `text.py`
+    - Add `slugify()` to `text.py` and use it in `app.py`
     - Add `test_slugify` in `tests/test_text.py`
     - Run `python -m pytest -q` and confirm it passes
 
@@ -20,7 +20,7 @@ Shown to the person:
 
 Sent back to the agent:
     Coda found work from the plan that is not done yet.
-    1. [p1] Add `slugify()` to `text.py`
+    1. [p1] Add `slugify()` to `text.py` and use it in `app.py`
        Observed: artifact: text.py does not exist
        Source: <scratch>/claude/plans/slugs.md:4
     2. [p2] Add `test_slugify` in `tests/test_text.py`
@@ -41,8 +41,8 @@ Shown to the person:
 
 Sent back to the agent:
     Coda found work from the plan that is not done yet.
-    1. [p1] Add `slugify()` to `text.py`
-       Observed: reachability: no caller of slugify outside its own module, tests and demo directories (0 files scanned)
+    1. [p1] Add `slugify()` to `text.py` and use it in `app.py`
+       Observed: artifact: app.py does not exist
        Source: <scratch>/claude/plans/slugs.md:4
     Now met: p2, p3.
     Finish these, then stop again.

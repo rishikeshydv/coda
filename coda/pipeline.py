@@ -98,6 +98,10 @@ def _run(event, deps: Deps) -> Outcome:
         if plan and (not rec['plan'] or rec['plan']['path'] != plan.path):
             rec['plan'] = {'path': plan.path, 'sha256': plan.sha256,
                            'approved_at': plan.mtime, 'binding': plan.binding}
+        rec['cwd'] = event.cwd
+        rec['history'].append(_history_entry(
+            plan, items, verdicts, report, elapsed, releasing))
+        del rec['history'][:-_MAX_HISTORY]
         rec['punchlist_key'] = key
         rec['punchlist'] = [item.to_dict() for item in items]
         rec['last_verdicts'] = report.snapshot
@@ -124,6 +128,30 @@ def _run(event, deps: Deps) -> Outcome:
             return Outcome(stdout=json.dumps({'systemMessage': line}))
         return Outcome()
     return _block(report, config)
+
+
+_MAX_HISTORY = 20
+
+
+def _history_entry(plan, items, verdicts, report, elapsed, releasing) -> dict:
+    """One audit line: what was checked, what was found, what Coda did."""
+    counts = {}
+    for verdict in verdicts:
+        counts[verdict.status] = counts.get(verdict.status, 0) + 1
+    outcome = ('release' if releasing and report.blockers
+               else 'block' if report.blockers else 'silent')
+    return {
+        'at': time.time(),
+        'binding': plan.binding if plan else 'tickets',
+        'items': len(items),
+        'counts': counts,
+        'warnings': len(report.warnings),
+        'seconds': round(elapsed, 2),
+        'outcome': outcome,
+        'blockers': [{'id': item.id, 'text': item.text[:120],
+                      'observed': verdict.observed[:240]}
+                     for item, verdict in report.blockers],
+    }
 
 
 def _block(report, config) -> Outcome:
