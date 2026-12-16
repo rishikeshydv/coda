@@ -18,6 +18,7 @@ def coda_env(tmp_path, monkeypatch):
     monkeypatch.setenv('CODA_CLAUDE_DIR', str(tmp_path / 'claude'))
     for name in ('CODA_MAX_ROUNDS', 'CODA_BUDGET_SECONDS',
                  'CODA_CHECK_TIMEOUT', 'CODA_SENSITIVITY', 'CODA_BLOCK_MODE',
+                 'CODA_MODE', 'CODA_STRICT_REACHABILITY',
                  'CODA_DEBUG'):
         monkeypatch.delenv(name, raising=False)
     (tmp_path / 'repo').mkdir()

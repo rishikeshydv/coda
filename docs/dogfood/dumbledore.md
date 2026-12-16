@@ -43,6 +43,20 @@ Run 5's five false alarms, and the cause of each:
 After the fixes below, the same claim, repo, plan and transcript replayed
 through the real hook: silent (25 met, 1 advisory note).
 
+## How to run a project in shadow mode
+
+Every false block so far cost an agent most of a turn budget. For the first
+real milestones of a project, run Coda in shadow mode instead:
+
+1. In the project's `.coda.json` add `{"mode": "shadow"}` (or export
+   `CODA_MODE=shadow`). Nothing else changes: same plan, same hook.
+2. Work normally. The agent never sees Coda and nothing is printed.
+3. Afterwards run `coda log`. Each "done" claim shows what Coda checked and,
+   if it would have blocked, which items and why.
+4. Judge each would-block by hand and add it to the table below as a **true
+   catch** or a **false alarm**. Switch to `"mode": "enforce"` when the
+   false-alarm count over a few real milestones is acceptable.
+
 ## What was fixed because of it
 
 - Run 2: extraction treated every code name in a bullet as something to

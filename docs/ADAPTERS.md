@@ -37,6 +37,9 @@ Exit 2 is never produced by Python itself (the interpreter uses 2 for its own
 errors). The entry point exits with a private code, 42, and only the launcher
 turns that into exit 2, so an interpreter failure can never block a session.
 
+**Shadow mode** (`mode: "shadow"`) produces none of this. The host sees an
+ordinary silent stop, whatever Coda found; neither mechanism above is used.
+
 ## Releasing the turn
 
 After `max_rounds` blocks or `budget_seconds` of Coda's own checking, Coda
@@ -44,3 +47,9 @@ marks the session released, prints one `systemMessage` line naming what was
 still unmet, and exits 0 on every later stop in that session. Round counting
 lives in Coda's own record (`$CODA_HOME/sessions/`), not in the host's
 `stop_hook_active` flag, which resets when the agent calls a tool.
+
+Shadow mode never advances `rounds` or `spent_seconds` and never sets the
+released flag, so there is no shadow release: the audit trail records
+`shadow-block` or `silent` per claim and nothing else. A session can be moved
+from shadow to enforce (or back) between claims; enforce then starts from
+round zero.

@@ -65,8 +65,11 @@ def _run(event, deps: Deps) -> Outcome:
     config = config_module.load(event.cwd)
     store = SessionStore(paths.coda_home())
     session_id = event.session_id
+    # Shadow mode checks everything and records what it would have done, but
+    # says nothing, blocks nothing and leaves every counter alone.
+    shadow = config.mode == 'shadow'
     record = store.load(session_id)
-    if record['released']:
+    if record['released'] and not shadow:
         return Outcome()
 
     resolution = deps.resolve(event, record['plan'])
@@ -75,8 +78,8 @@ def _run(event, deps: Deps) -> Outcome:
     items, key = _punchlist(record, resolution, deps)
 
     budget = config.effective_budget(items)
-    remaining = budget - record['spent_seconds']
-    if remaining <= 0 and record['last_unmet']:
+    remaining = budget if shadow else budget - record['spent_seconds']
+    if not shadow and remaining <= 0 and record['last_unmet']:
         return _release(store, session_id, record['last_unmet'], config,
                         budget_hit=True)
 
@@ -90,7 +93,8 @@ def _run(event, deps: Deps) -> Outcome:
     report = report_module.Report(items, verdicts, record['last_verdicts'])
     budget_hit = record['spent_seconds'] + elapsed >= budget
     out_of_rounds = record['rounds'] >= config.max_rounds
-    releasing = bool(report.blockers) and (budget_hit or out_of_rounds)
+    releasing = (bool(report.blockers) and (budget_hit or out_of_rounds)
+                 and not shadow)
     decision = {'emit_release': False}
 
     def persist(rec: dict) -> None:
@@ -100,10 +104,12 @@ def _run(event, deps: Deps) -> Outcome:
                            'approved_at': plan.mtime, 'binding': plan.binding}
         rec['cwd'] = event.cwd
         rec['history'].append(_history_entry(
-            plan, items, verdicts, report, elapsed, releasing))
+            plan, items, verdicts, report, elapsed, releasing, shadow))
         del rec['history'][:-_MAX_HISTORY]
         rec['punchlist_key'] = key
         rec['punchlist'] = [item.to_dict() for item in items]
+        if shadow:
+            return  # No rounds, no time spent, no release: nothing changes.
         rec['last_verdicts'] = report.snapshot
         rec['last_unmet'] = report.unmet_texts()
         rec['spent_seconds'] += elapsed
@@ -119,7 +125,7 @@ def _run(event, deps: Deps) -> Outcome:
 
     store.update(session_id, persist)
 
-    if not report.blockers:
+    if shadow or not report.blockers:
         return Outcome()
     if releasing:
         if decision['emit_release']:
@@ -133,15 +139,26 @@ def _run(event, deps: Deps) -> Outcome:
 _MAX_HISTORY = 20
 
 
-def _history_entry(plan, items, verdicts, report, elapsed, releasing) -> dict:
-    """One audit line: what was checked, what was found, what Coda did."""
+def _history_entry(plan, items, verdicts, report, elapsed, releasing,
+                   shadow=False) -> dict:
+    """One audit line: what was checked, what was found, what Coda did.
+
+    In shadow mode Coda did nothing, so the outcome says what it *would* have
+    done: `shadow-block`, or `silent`. There is no shadow release: a release
+    only exists because an agent keeps answering blocks, and in shadow mode
+    it never sees one.
+    """
     counts = {}
     for verdict in verdicts:
         counts[verdict.status] = counts.get(verdict.status, 0) + 1
-    outcome = ('release' if releasing and report.blockers
-               else 'block' if report.blockers else 'silent')
+    if shadow:
+        outcome = 'shadow-block' if report.blockers else 'silent'
+    else:
+        outcome = ('release' if releasing and report.blockers
+                   else 'block' if report.blockers else 'silent')
     return {
         'at': time.time(),
+        'mode': 'shadow' if shadow else 'enforce',
         'binding': plan.binding if plan else 'tickets',
         'items': len(items),
         'counts': counts,

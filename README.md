@@ -112,7 +112,7 @@ repository.
 
 | Command | What it does |
 |---|---|
-| `coda doctor` | Show the plans directory, tracker and what resolves for a session |
+| `coda doctor` | Show the mode, languages, time limits, plans directory, tracker and what resolves for a session |
 | `coda extract PLAN.md` | Print a plan's punchlist as JSON |
 | `coda check [--plan PLAN.md] [--sensitivity]` | Run the checks on the working tree, no hook needed |
 | `coda log [--home DIR]` | Show, per session, which plan was found, what each "done" claim was checked against, and what Coda did about it |
@@ -135,14 +135,36 @@ Optional `.coda.json` in the repository root (all keys optional):
   "demo_dirs": ["demo", "examples", "playground"],
   "public_api": ["slugify"],
   "tracker": ".scratch/issues",
-  "block_mode": "json"
+  "block_mode": "json",
+  "mode": "enforce"
 }
 ```
 
 Environment overrides: `CODA_MAX_ROUNDS`, `CODA_BUDGET_SECONDS`,
-`CODA_CHECK_TIMEOUT`, `CODA_SENSITIVITY`, `CODA_BLOCK_MODE`, `CODA_HOME`
+`CODA_CHECK_TIMEOUT`, `CODA_SENSITIVITY`, `CODA_BLOCK_MODE`, `CODA_MODE`, `CODA_HOME`
 (state, default `~/.coda`), `CODA_DEBUG=1` (log what the hook saw and decided
 to `$CODA_HOME/debug.log`).
+
+## Shadow mode: try it before you trust it
+
+Set `"mode": "shadow"` in a project's `.coda.json` (or `CODA_MODE=shadow`) and
+Coda runs every check on every "done" claim, but **prints nothing, blocks
+nothing, and changes no counters**. It only records what it would have done.
+Read the record afterwards:
+
+```
+coda log
+  shadow: nothing was sent to the agent; Coda would have blocked 2 of 5 claims
+  14:02:11  claim -> would BLOCK (shadow)   26 items (21 met, 5 unmet) in 0.5s
+      [p12] Add `RepositoryGraph::view` ...
+          artifact: no definition of ...
+```
+
+Judge each would-block yourself. If they are right, switch to `enforce` (the
+default). If one is wrong, you found a false alarm without it costing an agent
+a turn budget; please report it. Shadow mode records "would block" only:
+there is no "would release", because a release exists only because an agent
+keeps answering blocks, and in shadow mode it never sees one.
 
 ## The honest ceiling
 

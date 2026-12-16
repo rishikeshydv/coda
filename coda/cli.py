@@ -31,6 +31,8 @@ def _doctor(args: argparse.Namespace) -> int:
         language, ())]
     limits = ', '.join(
         f'{tool} {config.timeout_for_command(tool):g}s' for tool in tools)
+    print(f'mode:            {config.mode}'
+          f'{"  (observe and record; never blocks or prints)" if config.mode == "shadow" else "  (blocks and reports)"}')
     print(f'languages:       {", ".join(detected) or "none detected"}')
     print(f'time limits:     {limits + "; " if limits else ""}'
           f'other checks {config.check_timeout:g}s each')
@@ -56,8 +58,13 @@ def _doctor(args: argparse.Namespace) -> int:
     else:
         print('plan:            none')
     print(f'tickets:         {len(resolution.tickets)} open for this branch')
-    verdict = ('would check this session' if not resolution.empty
-               else 'nothing to check: Coda stays silent')
+    if resolution.empty:
+        verdict = 'nothing to check: Coda stays silent'
+    elif config.mode == 'shadow':
+        verdict = ('would check this session, but only record the result '
+                   '(shadow mode never blocks)')
+    else:
+        verdict = 'would check this session'
     print(f'resolves to:     {verdict}')
     return 0
 
@@ -166,6 +173,11 @@ def _purge(args: argparse.Namespace) -> int:
     return 0
 
 
+_OUTCOME_LABELS = {'shadow-block': 'would BLOCK (shadow)',
+                   'silent': 'SILENT', 'block': 'BLOCK',
+                   'release': 'RELEASE'}
+
+
 def _log(args: argparse.Namespace) -> int:
     """Shows what Coda did in each recorded session, in plain terms."""
     import datetime
@@ -188,15 +200,24 @@ def _log(args: argparse.Namespace) -> int:
         print(f'  repo:   {record.get("cwd") or "?"}')
         print(f'  plan:   {os.path.basename(plan.get("path", "")) or "none"}'
               f'  (found by: {plan.get("binding", "?")})')
-        print(f'  rounds: {record.get("rounds", 0)} sent back, '
-              f'{record.get("spent_seconds", 0):.1f}s of checking, '
-              f'{"RELEASED" if record.get("released") else "still active"}')
-        for entry in record.get('history', []):
+        history = record.get('history', [])
+        shadow_blocks = sum(1 for e in history
+                            if e['outcome'] == 'shadow-block')
+        if history and all(e.get('mode') == 'shadow' for e in history):
+            print(f'  shadow: nothing was sent to the agent; Coda would '
+                  f'have blocked {shadow_blocks} of {len(history)} claims')
+        else:
+            print(f'  rounds: {record.get("rounds", 0)} sent back, '
+                  f'{record.get("spent_seconds", 0):.1f}s of checking, '
+                  f'{"RELEASED" if record.get("released") else "still active"}')
+        for entry in history:
             when = datetime.datetime.fromtimestamp(entry['at']).strftime(
                 '%H:%M:%S')
             counts = ', '.join(f'{n} {s}' for s, n in
                                sorted(entry['counts'].items()))
-            print(f'  {when}  claim -> {entry["outcome"].upper():7s} '
+            label = _OUTCOME_LABELS.get(entry['outcome'],
+                                        entry['outcome'].upper())
+            print(f'  {when}  claim -> {label:22s} '
                   f'{entry["items"]} items ({counts}) in '
                   f'{entry["seconds"]}s')
             for blocker in entry['blockers']:

@@ -49,6 +49,9 @@ class Config:
       strict_reachability: If True, "nothing calls this" blocks even when the
         plan only asked for the thing to exist. Off by default: it is then
         an advisory note.
+      mode: 'enforce' (the default: block and report) or 'shadow' (run every
+        check and record what would have happened, but never block, print or
+        change any counter).
       block_mode: 'json' (decision:block on stdout) or 'exit2' (stderr).
       test_command: argv used to run tests for mutation checks.
     """
@@ -66,6 +69,7 @@ class Config:
         self.timeouts = {}           # Per-tool overrides from .coda.json.
         self.budget_explicit = False
         self.block_mode = 'json'
+        self.mode = 'enforce'
         self.strict_reachability = False
         self.test_command = None
 
@@ -107,12 +111,14 @@ class Config:
 _FILE_KEYS = {
     'max_rounds': int, 'budget_seconds': float, 'check_timeout': float,
     'sensitivity': bool, 'sensitivity_max_mutants': int,
-    'sensitivity_seconds': float, 'block_mode': str, 'strict_reachability': bool,
+    'sensitivity_seconds': float, 'block_mode': str, 'mode': str,
+    'strict_reachability': bool,
 }
 _ENV_KEYS = {
     'CODA_MAX_ROUNDS': 'max_rounds', 'CODA_BUDGET_SECONDS': 'budget_seconds',
     'CODA_CHECK_TIMEOUT': 'check_timeout', 'CODA_SENSITIVITY': 'sensitivity',
     'CODA_BLOCK_MODE': 'block_mode',
+    'CODA_MODE': 'mode',
     'CODA_STRICT_REACHABILITY': 'strict_reachability',
 }
 
@@ -178,6 +184,8 @@ def _assign(config: Config, key: str, kind: type, value: object) -> None:
         else:
             value = kind(value)
     except (TypeError, ValueError):
+        return
+    if key == 'mode' and value not in ('enforce', 'shadow'):
         return
     if key == 'block_mode' and value not in ('json', 'exit2'):
         return
