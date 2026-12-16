@@ -122,6 +122,7 @@ repository.
 | Command | What it does |
 |---|---|
 | `coda doctor` | Show the mode, languages, time limits, plans directory, tracker and what resolves for a session |
+| `coda run TASK.md [--cwd DIR] [--max-attempts N]` | Run a coding agent on a task, check the repository when it stops, and start it again with only what is still unmet, until everything is met or attempts run out. See [tasks/](tasks/README.md) |
 | `coda extract PLAN.md` | Print a plan's punchlist as JSON |
 | `coda check [--plan PLAN.md] [--sensitivity]` | Run the checks on the working tree, no hook needed |
 | `coda log [--home DIR]` | Show, per session, which plan was found, what each "done" claim was checked against, and what Coda did about it |

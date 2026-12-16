@@ -5,7 +5,24 @@ without asking anyone, and so that Coda can check the agent really did.
 
 ## Point an agent at a task
 
-Start any coding agent in this repository and give it:
+One command does it, and checks the result itself:
+
+```
+bin/coda run tasks/0001-java-reader.md --cwd /path/to/a/scratch/copy
+```
+
+Coda starts Claude Code on the task, checks the repository when it stops, and
+starts it again with only the items still unmet, up to `--max-attempts`
+(default 3). It stops when every item is met. For another agent, pass its
+command with `--agent-cmd "my-agent --flag"`; the prompt is added as the last
+argument. `--dry-run` prints the command and starts nothing.
+
+**Safety:** the agent runs headless, with edits and shell commands allowed
+without prompting, because nobody is there to answer. Point `--cwd` at a
+scratch copy or a branch. Use `--budget-usd` to cap spend per attempt (Claude
+Code only). Each attempt's output is saved under `$CODA_HOME/runs/`.
+
+By hand, the same thing is: start any coding agent in this repository and give it:
 
 > Read AGENTS.md, then do `tasks/<file>.md` completely. Stop only when
 > `python3 scripts/verify.py` passes and every "Done looks like" line is true.

@@ -9,6 +9,10 @@ hand.
 
 ### Added
 
+- `coda run TASK.md`: runs a coding agent on a task, checks the repository
+  when it stops, and restarts it with only the unmet items until the task is
+  complete or attempts run out. Works with Claude Code by default, or any
+  agent via `--agent-cmd`.
 - A mascot (a border collie holding a checklist), shown at the top of the
   README, at `docs/assets/coda-mascot.png`.
 - `tasks/`: a task format a coding agent can finish without help, written in
