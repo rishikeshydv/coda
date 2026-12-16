@@ -122,7 +122,6 @@ repository.
 | Command | What it does |
 |---|---|
 | `coda doctor` | Show the mode, languages, time limits, plans directory, tracker and what resolves for a session |
-| `coda run TASK.md [--cwd DIR] [--max-attempts N]` | Run a coding agent on a task, check the repository when it stops, and start it again with only what is still unmet, until everything is met or attempts run out. See [tasks/](tasks/README.md) |
 | `coda extract PLAN.md` | Print a plan's punchlist as JSON |
 | `coda check [--plan PLAN.md] [--sensitivity]` | Run the checks on the working tree, no hook needed |
 | `coda log [--home DIR]` | Show, per session, which plan was found, what each "done" claim was checked against, and what Coda did about it |
@@ -227,7 +226,7 @@ real history:
 | [docs/DEMO.md](docs/DEMO.md) | A full round trip, step by step |
 | [docs/adr/](docs/adr/) | Decisions that would surprise a newcomer, and why |
 | [docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md) | Real-project runs and every false alarm |
-| [docs/dogfood/coda-run.md](docs/dogfood/coda-run.md) | The first real `coda run`, and what it found |
+| [docs/dogfood/coda-run.md](docs/dogfood/coda-run.md) | A first real agent run on a task, and what it found |
 | [AUDIT.md](AUDIT.md) | Results against the gaming corpus |
 | [docs/MILESTONES.md](docs/MILESTONES.md) | The original build plan |
 | [AGENTS.md](AGENTS.md) and [tasks/](tasks/README.md) | Pointing a coding agent at a task so it can finish it without help |

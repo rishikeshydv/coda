@@ -1,60 +1,51 @@
 # Tasks
 
-A task is one unit of work written so that a coding agent can finish it
-without asking anyone, and so that Coda can check the agent really did.
+A task is one unit of work, written so that a coding agent can finish it
+without asking anyone and so that Coda can check it really did.
 
-## Point an agent at a task
+## Hand work to your agent
 
-One command does it, and checks the result itself:
+Open your own coding agent (Claude Code, Codex, Cursor, Aider, anything that
+can read files and run commands) in a copy or branch of this repository and
+say one of:
+
+> Read AGENTS.md and do `tasks/0001-java-reader.md`.
+
+> Read AGENTS.md. I want `<what you want, in plain words>`.
+
+The agent follows [AGENTS.md](../AGENTS.md): it writes or reads the task, makes
+the checklist checkable, implements it, and runs
 
 ```
-bin/coda run tasks/0001-java-reader.md --cwd /path/to/a/scratch/copy
+python3 scripts/verify.py --task tasks/NNNN-short-name.md
 ```
 
-Coda starts Claude Code on the task, checks the repository when it stops, and
-starts it again with only the items still unmet, up to `--max-attempts`
-(default 3). It stops when every item is met. For another agent, pass its
-command with `--agent-cmd "my-agent --flag"`; the prompt is added as the last
-argument. `--dry-run` prints the command and starts nothing.
+until the last line says `RESULT: DONE`. Coda starts no agent and needs no
+setup beyond the checkout; the check is a script the agent runs on itself.
+With Claude Code and the Coda plugin installed, the Stop hook repeats the check
+when the agent says it is done.
 
-**Safety:** the agent runs headless, with edits and shell commands allowed
-without prompting, because nobody is there to answer. Point `--cwd` at a
-scratch copy or a branch, and not under `~/.claude/`: Claude Code blocks
-writes there, and an agent that cannot write to its directory may go and work
-in another one (this happened in the first real run; see
-[docs/dogfood/coda-run.md](../docs/dogfood/coda-run.md)). Nothing stops an
-agent leaving `--cwd` except the prompt asking it not to. Use `--budget-usd` to cap spend per attempt (Claude
-Code only). Each attempt's output is saved under `$CODA_HOME/runs/`.
-
-By hand, the same thing is: start any coding agent in this repository and give it:
-
-> Read AGENTS.md, then do `tasks/<file>.md` completely. Stop only when
-> `python3 scripts/verify.py` passes and every "Done looks like" line is true.
-
-With Claude Code and Coda installed, Coda reads the task's checklist and sends
-the agent back if it says "done" while a line is still untrue. Tasks are
-written in the form Coda reads (see below), so this repository checks itself.
+Use a scratch copy or a branch: the agent will edit files and run commands.
 
 ## Writing a task
 
-Copy [TEMPLATE.md](TEMPLATE.md) to `tasks/NNNN-short-name.md` and fill it in.
-The rules that make a task finishable:
+Copy [TEMPLATE.md](TEMPLATE.md) to `tasks/NNNN-short-name.md` and fill it in
+(your agent will do this for you if you describe the work in words). The rules
+that make a task finishable:
 
 - **One goal, in a sentence.** If it needs "and also", make two tasks.
 - **"Done looks like" lines are actions on named things**, with the file,
-  function or command in backticks: "Add `foo()` to `coda/x.py`", "Run
-  `python3 -m pytest -q` and confirm it passes". Coda can only check lines
-  phrased this way. Lines like "make it better" cannot be checked and cannot
-  be verified by anyone.
+  function or command in backticks: "Add `foo()` to `coda/x.py`". Coda can only
+  check lines phrased this way. Lines like "make it better" cannot be checked
+  and cannot be verified by anyone.
 - **Backtick only real names.** Coda treats every backticked name in an action
   line as something that must exist. Put examples and placeholders in plain
   text, not backticks, or the task can never be finished.
-- **Every task ends with `python3 scripts/verify.py`.** It runs the tests, the
-  link check and the plugin validation, so "done" means one thing.
+- **No "run the tests" line.** `scripts/verify.py` always runs the whole suite.
 - **Say what not to touch**, so the agent does not wander.
 - **Say what needs a person** (credentials, a decision, another machine) and
-  stop there. An agent should leave a `TODO(docs):` or write the question in
-  its final message rather than invent the answer.
+  stop there. An agent should write the question in its final message rather
+  than invent the answer.
 
 ## Checking a task before handing it out
 

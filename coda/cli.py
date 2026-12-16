@@ -7,7 +7,6 @@ import datetime
 import glob
 import json
 import os
-import shlex
 import shutil
 import sys
 import time
@@ -20,7 +19,6 @@ from coda import langs
 from coda import model
 from coda import paths
 from coda import replay
-from coda import runner
 from coda.adapters import claude_code
 from coda.adapters import cursor
 from coda.extract import extractor
@@ -258,40 +256,6 @@ def _eval(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run(args: argparse.Namespace) -> int:
-    """Runs an agent on a task until Coda's checks pass, or attempts run out."""
-    cwd = os.path.abspath(args.cwd)
-    if not os.path.isfile(args.task):
-        print(f'coda: no such task file: {args.task}', file=sys.stderr)
-        return 1
-    problem = runner.unwritable_reason(cwd)
-    if problem:
-        print(f'coda: {problem}', file=sys.stderr)
-        return 1
-    if args.agent_cmd:
-        template = shlex.split(args.agent_cmd)
-
-        def make_command(prompt: str) -> list[str]:
-            return runner.custom_command(template, prompt)
-    else:
-        def make_command(prompt: str) -> list[str]:
-            return runner.claude_command(prompt, args.budget_usd)
-    if args.dry_run:
-        print(' '.join(shlex.quote(part) for part in make_command(
-            runner.build_prompt(runner.display_path(args.task, cwd), cwd,
-                                []))))
-        return 0
-    result = runner.run_task(
-        args.task, cwd, make_command, max_attempts=args.max_attempts,
-        attempt_timeout=args.attempt_timeout,
-        on_event=lambda message: print(f'coda run: {message}', flush=True))
-    print(runner.summary(result))
-    if result.attempts:
-        print(f'Agent output saved in {runner.save_logs(result, "run")}')
-    return {'complete': 0, 'incomplete': 1, 'nothing-to-check': 1,
-            'agent-failed': 3}[result.status]
-
-
 def build_parser() -> argparse.ArgumentParser:
     """Builds the `coda` argument parser with all of its subcommands."""
     parser = argparse.ArgumentParser(prog='coda')
@@ -343,26 +307,6 @@ def build_parser() -> argparse.ArgumentParser:
                        help='print the report (the default)')
     eval_.add_argument('--markdown', action='store_true')
     eval_.set_defaults(func=_eval)
-
-    run = commands.add_parser(
-        'run', help='run a coding agent on a task until the checks pass')
-    run.add_argument('task', help='task file, e.g. tasks/0001-java-reader.md')
-    run.add_argument('--cwd', default='.',
-                     help='repository the agent works in (use a scratch copy '
-                          'or a branch: the agent runs commands unprompted)')
-    run.add_argument('--agent-cmd',
-                     help='command for another agent; the prompt is added as '
-                          'its last argument (default: Claude Code)')
-    run.add_argument('--max-attempts', type=int,
-                     default=runner.DEFAULT_MAX_ATTEMPTS)
-    run.add_argument('--attempt-timeout', type=float,
-                     default=runner.DEFAULT_ATTEMPT_TIMEOUT,
-                     help='seconds one attempt may run')
-    run.add_argument('--budget-usd', type=float,
-                     help='spend cap per attempt (Claude Code only)')
-    run.add_argument('--dry-run', action='store_true',
-                     help='print the agent command and stop')
-    run.set_defaults(func=_run)
 
     extract = commands.add_parser('extract', help='print a plan\'s punchlist')
     extract.add_argument('plan')

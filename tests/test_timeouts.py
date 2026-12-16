@@ -245,6 +245,6 @@ def test_dangerous_toolchain_subcommands_are_still_refused():
 
 def test_a_plain_python_script_gets_the_test_runner_limit():
     # `python scripts/verify.py` runs a whole test suite; 30 s was too short
-    # and made the check undecided in a real `coda run`.
+    # and made the check undecided in a real agent run.
     assert config_module.Config().timeout_for_command(
         'python3 scripts/verify.py') == 120

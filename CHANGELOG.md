@@ -9,10 +9,11 @@ hand.
 
 ### Added
 
-- `coda run TASK.md`: runs a coding agent on a task, checks the repository
-  when it stops, and restarts it with only the unmet items until the task is
-  complete or attempts run out. Works with Claude Code by default, or any
-  agent via `--agent-cmd`.
+- `python3 scripts/verify.py --task tasks/X.md`: the one command an agent
+  runs on itself to learn whether a task is done. It prints `UNMET` lines with
+  evidence and ends in `RESULT: DONE` or `RESULT: NOT DONE`. Coda starts no
+  agent; `AGENTS.md` is the full procedure for any agent pointed at the
+  repository (Claude Code, Codex, Cursor, Aider, others).
 - A mascot (a border collie holding a checklist), shown at the top of the
   README, at `docs/assets/coda-mascot.png`.
 - `tasks/`: a task format a coding agent can finish without help, written in

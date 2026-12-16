@@ -14,8 +14,6 @@ docs, decisions and files to read first.>
 - Add `<function_or_class>` to `<path/to/file.py>`
 - Add `test_<name>` in `tests/<test_file>.py`
 - Update `<doc path>` to say <what>
-- Run `python3 -m pytest -q` and confirm it passes
-- Run `python3 scripts/verify.py` and confirm it passes
 
 ## Do not
 

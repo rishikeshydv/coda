@@ -28,8 +28,6 @@ comments and strings is enough; do no type resolution.
 - Add `test_java_declarations` in `tests/test_languages.py`
 - Add `test_java_ignores_names_in_comments_and_strings` in `tests/test_languages.py`
 - Update the Languages table in `README.md` to include Java
-- Run `python3 -m pytest -q` and confirm it passes
-- Run `python3 scripts/verify.py` and confirm it passes
 
 ## Do not
 
