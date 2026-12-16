@@ -25,6 +25,23 @@ runs have no plan mode; that part of binding is not exercised.
 
 | 5 | **End to end, Milestone 4 (knowledge graph).** Agent planned a 26-item slice in plan mode, then implemented it (26 turns; about $7.20 for both steps) | Plan found by transcript hint. Coda blocked the first "Done" on 5 of 26 items. The agent checked each and pushed back on all five. I verified its claims against the code: every one was right. | **5 false alarms**, 0 true catches |
 
+Run 6 (installed plugin and shadow mode, no model-written code to judge):
+a fresh clone of the pushed branch was added as a marketplace and installed at
+`local` scope in a scratch project, with no `--plugin-dir`, so the hook could
+only come from the installed copy. In a real `claude -p` session, **shadow
+mode** detected the claim, produced no output (exit 0) and the agent saw
+nothing, while `coda log` recorded "would BLOCK (shadow)" with three unmet
+items ($0.42). **Enforce mode** blocked twice, the person saw "Stop says:
+Coda sent the agent back: 3 plan items still unmet.", and the second block
+correctly said "unchanged since last round" ($0.21). Uninstall and marketplace
+removal left the plugin registry byte-identical to its state before the test.
+The sabotaged Milestone 4 copy (one test deleted, one `#[ignore]`d), replayed
+through the real hook: enforce blocked on the ignored test, a `cargo fmt` diff
+and a failing `cargo clippy`; shadow printed nothing and logged the same three
+as would-blocks. Limit seen: the deleted test shares a bullet with the ignored
+one, and a bullet listing several names is held to its first, so the deletion
+itself was not flagged; its side effects (unused imports, failing clippy) were.
+
 Run 5's five false alarms, and the cause of each:
 
 1. `GraphError::UnknownRevision` "no caller outside its own file": it is an enum
