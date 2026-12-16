@@ -20,10 +20,11 @@ Their known limits are listed in each module's docstring.
 
 from __future__ import annotations
 
+import functools
 import importlib
+import types
 
 _NAMES = ('python', 'typescript', 'go', 'rust')
-_loaded = []
 
 
 class Decl:
@@ -60,15 +61,20 @@ class Decl:
         self.skipped = skipped
 
 
-def all_languages() -> list:
-    """Returns the language modules, loaded on first use."""
-    if not _loaded:
-        _loaded.extend(importlib.import_module(f'coda.languages.{name}')
-                       for name in _NAMES)
-    return _loaded
+@functools.lru_cache(maxsize=None)
+def all_languages() -> tuple[types.ModuleType, ...]:
+    """Returns the language modules, loaded on first use.
+
+    Safe to call from several threads at once (the check engine does): the
+    tuple is complete before it is cached, so no caller can ever see a
+    half-loaded registry. Two threads racing on the first call may both do
+    the (idempotent) imports.
+    """
+    return tuple(importlib.import_module(f'coda.languages.{name}')
+                 for name in _NAMES)
 
 
-def for_path(relative: str):
+def for_path(relative: str) -> types.ModuleType | None:
     """Returns the language module for a file path, or None."""
     for language in all_languages():
         if relative.endswith(language.EXTENSIONS):
@@ -89,6 +95,13 @@ def match_name(decl: Decl, name: str) -> bool:
     declaration called send. A name qualified by a lowercase module or
     package ("text.slugify", "store.Open", "graph::open_store") also matches
     on the part after the qualifier.
+
+    Args:
+      decl: A declaration found in a source file.
+      name: The (dot-qualified) name a plan item asked for.
+
+    Returns:
+      True if `decl` is the thing `name` refers to.
     """
     if name.startswith('Self.'):  # `Self::default` is on whichever type.
         name = name[len('Self.'):]
@@ -103,8 +116,20 @@ def match_name(decl: Decl, name: str) -> bool:
     return False
 
 
-def match_closing(tokens: list, index: int, opening: str, closing: str) -> int:
-    """Index of the token closing the bracket at `index`, else the last."""
+def match_closing(tokens: list, index: int, opening: str,
+                  closing: str) -> int:
+    """Finds the bracket that closes the one at `index`.
+
+    Args:
+      tokens: (kind, value, line) tokens from a language's tokenizer.
+      index: Position of the opening bracket.
+      opening: The opening bracket, e.g. '{'.
+      closing: The matching closing bracket, e.g. '}'.
+
+    Returns:
+      The position of the matching close, or of the last token if the
+      bracket is never closed.
+    """
     depth = 0
     for position in range(index, len(tokens)):
         value = tokens[position][1]

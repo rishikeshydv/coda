@@ -47,7 +47,8 @@ class ChangeSet:
         """Paths of files that still exist after the change."""
         return sorted(p for p, c in self.files.items() if not c.deleted)
 
-    def added_lines(self, path: str) -> set:
+    def added_lines(self, path: str) -> set[int]:
+        """Returns the line numbers added or changed in `path`, if any."""
         change = self.files.get(path)
         return set(change.added_lines) if change else set()
 
@@ -56,6 +57,14 @@ def from_dirs(base: str | None, repo: str) -> ChangeSet:
     """Compares a `base` tree to a `repo` tree (used for test fixtures).
 
     With no `base`, every file in `repo` counts as new.
+
+    Args:
+      base: Directory holding the tree before the change, or None.
+      repo: Directory holding the tree after the change.
+
+    Returns:
+      The files that were added, changed or deleted, with the line numbers
+      that were added or changed in each.
     """
     before = _tree(base) if base else {}
     after = _tree(repo)

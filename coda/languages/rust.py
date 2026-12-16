@@ -111,7 +111,7 @@ def tokenize(source: str) -> list:
     return tokens
 
 
-def declarations(text: str, relative: str = '') -> list:
+def declarations(text: str, relative: str = '') -> list[languages.Decl]:
     """Finds items, including methods qualified by their impl/trait."""
     tokens = tokenize(text)
     count = len(tokens)

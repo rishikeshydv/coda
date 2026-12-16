@@ -64,10 +64,12 @@ class ReplaySummary:
         self.sessions_scanned = 0
         self.results = []
 
-    def by_status(self, status: str) -> list:
+    def by_status(self, status: str) -> list[SessionResult]:
+        """Returns the results whose status is `status`."""
         return [r for r in self.results if r.status == status]
 
     def unmet_kinds(self) -> collections.Counter:
+        """Counts flagged unmet items by the kind of check that found them."""
         kinds = collections.Counter()
         for result in self.by_status('flagged'):
             for _, kind, _ in result.unmet:
@@ -75,8 +77,17 @@ class ReplaySummary:
         return kinds
 
 
-def find_sessions(projects_dir: str, cutoff: float) -> list:
-    """Returns transcript files under `projects_dir` modified since `cutoff`."""
+def find_sessions(projects_dir: str, cutoff: float) -> list[str]:
+    """Returns transcript files under `projects_dir` modified since `cutoff`.
+
+    Args:
+      projects_dir: Where Claude Code keeps one folder of transcripts per
+        project (normally ~/.claude/projects).
+      cutoff: Epoch seconds; older files are skipped.
+
+    Returns:
+      Paths of `.jsonl` transcripts, sorted by project then file name.
+    """
     found = []
     if not os.path.isdir(projects_dir):
         return found
@@ -212,4 +223,5 @@ def render(summary: ReplaySummary, details: bool = False) -> str:
 
 
 def default_projects_dir() -> str:
+    """Returns where Claude Code keeps session transcripts by default."""
     return os.path.join(paths.claude_dir(), 'projects')

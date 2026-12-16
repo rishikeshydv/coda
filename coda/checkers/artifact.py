@@ -16,12 +16,25 @@ import os
 
 from coda import langs
 from coda import languages
+from coda import model
 
 _MAX_FILES_PARSED = 3000
 
 
-def check(check, item, context):
-    """Runs one artifact check; see the module docstring."""
+def check(check: model.Check, item: model.PunchlistItem,
+          context: model.CheckContext) -> tuple[str, str]:
+    """Checks that a named file or symbol exists (or, for 'absent', does not).
+
+    Args:
+      check: The check to run; `params` has `kind` ('file', 'symbol' or
+        'export'), `path` and/or `name`, and optionally `expect: 'absent'`.
+      item: The punchlist item the check belongs to (unused here).
+      context: The repository root and settings.
+
+    Returns:
+      (status, observed): 'met', 'unmet', 'uncheckable' or 'error', and the
+      evidence for it, such as the file that was searched.
+    """
     params = check.params
     kind = params.get('kind', 'symbol')
     if kind == 'file':

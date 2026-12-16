@@ -249,10 +249,17 @@ def session_started_at(event: StopEvent) -> float | None:
 def plan_hint(event: StopEvent, plans_dir: str) -> str | None:
     """Returns the last plan file the transcript mentions inside `plans_dir`.
 
-    Plan mode writes the plan under the plans directory, and its path shows
-    up in the transcript (tool input or result). The last such path that
-    still exists is the best evidence of which plan this session approved.
-    Returns None if there is no such mention.
+    Plan mode writes the plan under the plans directory, and the tool call
+    that writes it (Write, Edit, MultiEdit or ExitPlanMode) shows its path in
+    the transcript. The last such path that still exists is the best evidence
+    of which plan this session approved. Merely reading a plan does not count.
+
+    Args:
+      event: The Stop event whose transcript to read.
+      plans_dir: The plans directory to look inside.
+
+    Returns:
+      The plan path, or None if the session never wrote one.
     """
     if not event.transcript_path or not plans_dir:
         return None

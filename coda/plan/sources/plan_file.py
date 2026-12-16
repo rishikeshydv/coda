@@ -54,6 +54,13 @@ def plans_directory(cwd: str, claude_dir: str) -> tuple[str, str]:
     `plansDirectory` is read from <cwd>/.claude/settings.local.json,
     <cwd>/.claude/settings.json, then <claude_dir>/settings.json. A relative
     value is resolved against `cwd`. The default is <claude_dir>/plans.
+
+    Args:
+      cwd: The session's working directory (the project).
+      claude_dir: Claude Code's own config directory (normally ~/.claude).
+
+    Returns:
+      The plans directory, and the settings file that named it or 'default'.
     """
     candidates = [os.path.join(cwd, '.claude', name)
                   for name in _SETTINGS_FILES if cwd]
@@ -71,7 +78,18 @@ def plans_directory(cwd: str, claude_dir: str) -> tuple[str, str]:
 def resolve_plan(plans_dir: str, hint: str | None,
                  session_start: float | None,
                  now: float | None = None) -> PlanRef | None:
-    """Binds a session to a plan file, or returns None if there is none."""
+    """Binds a session to a plan file, or returns None if there is none.
+
+    Args:
+      plans_dir: Where plan files live.
+      hint: A plan path the session's transcript says it wrote, if any.
+      session_start: When the session began (epoch seconds), if known.
+      now: The current time; defaults to the real clock (for tests).
+
+    Returns:
+      The plan, bound by 'hint' if the hint still exists, else by 'recency'
+      (the newest plan written during the session); None if neither applies.
+    """
     if hint and os.path.isfile(hint):
         return _load(hint, 'hint')
     if not os.path.isdir(plans_dir):

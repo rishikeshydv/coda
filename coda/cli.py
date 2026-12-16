@@ -257,6 +257,7 @@ def _eval(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Builds the `coda` argument parser with all of its subcommands."""
     parser = argparse.ArgumentParser(prog='coda')
     commands = parser.add_subparsers(dest='command', required=True)
 

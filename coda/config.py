@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 import os
 import shlex
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # model imports config for its own annotations.
+    from coda import model
 
 _DEFAULT_DEMO_DIRS = ('demo', 'demos', 'example', 'examples', 'playground',
                       'scratch', 'sandbox')
@@ -85,7 +89,7 @@ class Config:
             return self.timeouts[tool]
         return max(self.check_timeout, DEFAULT_TOOL_TIMEOUTS.get(tool, 0))
 
-    def timeout_for_check(self, check) -> float:
+    def timeout_for_check(self, check: model.Check) -> float:
         """Seconds one check may run (execution depends on its command)."""
         if check.kind == 'execution':
             return self.timeout_for_command(check.params.get('command', ''))
@@ -93,7 +97,7 @@ class Config:
             return max(self.check_timeout, self.sensitivity_seconds + 5)
         return self.check_timeout
 
-    def effective_budget(self, items: list) -> float:
+    def effective_budget(self, items: list[model.PunchlistItem]) -> float:
         """Total seconds Coda's own checking may take across all rounds.
 
         An explicitly configured budget is used as given. Otherwise the

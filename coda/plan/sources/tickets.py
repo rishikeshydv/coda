@@ -72,6 +72,14 @@ def fetch_tickets(root: str, branch: str | None = None) -> list[Ticket]:
     A ticket belongs to a branch if it has a `branch: <name>` line equal to
     the branch, or if its file path contains the branch name with '/'
     replaced by '-'. With no known branch, nothing matches.
+
+    Args:
+      root: The repository root.
+      branch: The branch to fetch for. The checked-out branch if omitted.
+
+    Returns:
+      Up to 50 open tickets; empty on main/master or when no local tracker
+      is recorded.
     """
     tracker, _ = find_tracker(root)
     branch = branch if branch is not None else current_branch(root)

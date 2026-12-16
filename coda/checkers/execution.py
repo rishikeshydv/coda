@@ -24,6 +24,7 @@ import signal
 import subprocess
 import sys
 
+from coda import model
 from coda import paths
 
 _MAX_TAIL_CHARS = 600
@@ -54,8 +55,20 @@ _DENIED_SUBCOMMANDS = {
 }
 
 
-def check(check, item, context):
-    """Runs the item's named command; see the module docstring."""
+def check(check: model.Check, item: model.PunchlistItem,
+          context: model.CheckContext) -> tuple[str, str]:
+    """Runs the command the plan names and reports whether it passed.
+
+    Args:
+      check: The check to run; `params['command']` is the command line.
+      item: The punchlist item the check belongs to (unused here).
+      context: The repository root and settings (time limits, safety).
+
+    Returns:
+      (status, observed): 'met' on exit code 0, 'unmet' with the exit code
+      and the tail of the output otherwise, or 'uncheckable' if the command
+      is unsafe to run or running is disabled.
+    """
     if not getattr(context.config, 'allow_execution', True):
         return 'uncheckable', 'running commands is disabled in this mode'
     command = check.params.get('command', '')

@@ -17,12 +17,14 @@ EXTENSIONS = ('.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs')
 _INDEX_FILES = ('index.ts', 'index.js', 'index.tsx', 'index.mjs')
 
 
-def declarations(text: str, relative: str = '') -> list:
+def declarations(text: str, relative: str = '') -> list[languages.Decl]:
+    """Returns the file's declarations (the end of each body is unknown)."""
     return [languages.Decl(d.name, d.qualified, d.kind, d.exported, d.line)
             for d in _tslex.declarations(text)]  # Extent of body not known.
 
 
 def uses(text: str) -> dict:
+    """Maps each identifier to the lines where it is used."""
     return _tslex.identifier_uses(text)
 
 

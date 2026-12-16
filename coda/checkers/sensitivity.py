@@ -29,6 +29,7 @@ import tempfile
 import time
 
 from coda import langs
+from coda import model
 from coda.checkers import reachability
 
 _COMPARE = {ast.Lt: ('<', '>='), ast.Gt: ('>', '<='), ast.LtE: ('<=', '>'),
@@ -50,8 +51,25 @@ class Mutant:
         self.source = source
 
 
-def check(check, item, context):
-    """Runs mutation checks for one function; see the module docstring."""
+def check(check: model.Check, item: model.PunchlistItem,
+          context: model.CheckContext) -> tuple[str, str]:
+    """Checks that the tests notice when a changed function is broken.
+
+    Small deliberate breakages (mutants) are applied to the lines the work
+    changed, and the project's tests are run against each. A mutant that no
+    test catches means the tests do not really cover that code.
+
+    Args:
+      check: The check to run; `params` has the function `name` and
+        optionally its `path`.
+      item: The punchlist item the check belongs to (unused here).
+      context: The repository root, settings and change set.
+
+    Returns:
+      (status, observed): 'met' if some mutant was caught, 'unmet' if every
+      mutant survived, 'uncheckable' if there was nothing to mutate or
+      mutation is off (Python only).
+    """
     config = context.config
     if not config.sensitivity:
         return 'uncheckable', 'sensitivity checking is off (opt-in)'
@@ -85,8 +103,20 @@ def check(check, item, context):
     return _run_mutants(context, definition.relative, mutants, tests)
 
 
-def generate_mutants(source: str, target_lines: set) -> list:
-    """Returns mutants of `source` limited to `target_lines`, in file order."""
+def generate_mutants(source: str, target_lines: set[int]) -> list:
+    """Returns mutants of `source` limited to `target_lines`, in file order.
+
+    Args:
+      source: Python source text.
+      target_lines: Line numbers the work changed; only these are mutated.
+
+    Returns:
+      Mutants, each the full mutated source plus a description of the
+      change (for example `== -> !=`).
+
+    Raises:
+      SyntaxError: If `source` does not parse.
+    """
     tree = ast.parse(source)
     lines = source.splitlines(keepends=True)
     found = []

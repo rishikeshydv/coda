@@ -7,6 +7,7 @@ import os
 import traceback
 
 from coda import paths
+from coda import session
 
 _MAX_LOG_BYTES = 1024 * 1024
 
@@ -17,9 +18,12 @@ def log_error(session_id: str | None = None, context: str = '') -> None:
     Goes to `<home>/sessions/<id>.log` when the session is known, otherwise
     to `<home>/errors.log`. Never raises, and never lets a log grow past
     about 1 MiB (it is truncated first).
+
+    Args:
+      session_id: The session the failure belongs to, if known.
+      context: A short label for where it happened, written above the trace.
     """
     try:
-        from coda import session
         home = paths.coda_home()
         if session_id:
             path = session.SessionStore(home).log_path(session_id)

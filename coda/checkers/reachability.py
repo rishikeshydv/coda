@@ -24,6 +24,7 @@ import re
 
 from coda import langs
 from coda import languages
+from coda import model
 
 _PATH_LIKE = re.compile(r'[/\\]|\.\w{1,4}$')
 
@@ -48,8 +49,21 @@ class _Definition:
         self.bounded = decl.end_known
 
 
-def check(check, item, context):
-    """Runs one reachability check; see the module docstring."""
+def check(check: model.Check, item: model.PunchlistItem,
+          context: model.CheckContext) -> tuple[str, str]:
+    """Checks that something outside a symbol's own file actually uses it.
+
+    Args:
+      check: The check to run; `params` has `name`, and optionally `path`
+        (where it is defined) and `into` (where the use must be).
+      item: The punchlist item the check belongs to (unused here).
+      context: The repository root, settings and change set.
+
+    Returns:
+      (status, observed): 'met' with the first use found, 'unmet' with how
+      many files were scanned, or 'uncheckable' for public API, tests and
+      members of a type.
+    """
     params = check.params
     name = params.get('name', '').replace('::', '.')
     if not name:
@@ -108,7 +122,8 @@ def check(check, item, context):
     return 'unmet', f'no caller of {name} {where} ({scanned} files scanned)'
 
 
-def find_definitions(root, name, path, context) -> list:
+def find_definitions(root: str, name: str, path: str | None,
+                     context: model.CheckContext) -> list[_Definition]:
     """Finds where `name` is defined, preferring files in the diff."""
     if path:
         return _defs_in(root, [path], name)

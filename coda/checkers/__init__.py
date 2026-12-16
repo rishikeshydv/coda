@@ -9,13 +9,14 @@ must say 'uncheckable'; it must never guess. Exceptions are turned into
 from __future__ import annotations
 
 import importlib
+import types
 
 # Cheapest first. A kind whose module does not exist yet is simply skipped.
 COST_ORDER = ('artifact', 'reachability', 'execution', 'sensitivity')
 _MODULES = {kind: f'coda.checkers.{kind}' for kind in COST_ORDER}
 
 
-def load(kind: str):
+def load(kind: str) -> types.ModuleType | None:
     """Returns the checker module for `kind`, or None if there is none."""
     name = _MODULES.get(kind)
     if name is None:

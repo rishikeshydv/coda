@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
+from typing import TYPE_CHECKING
+
+from coda import diff
+
+if TYPE_CHECKING:  # config imports model for its own annotations.
+    from coda import config as config_module
 
 CONFIDENCES = ('explicit', 'derived')
 STATUSES = ('met', 'unmet', 'error', 'uncheckable', 'advisory')
@@ -39,10 +45,11 @@ class PunchlistItem:
     text: str
     source_ref: str
     confidence: str = 'derived'
-    checks: list = dataclasses.field(default_factory=list)
+    checks: list[Check] = dataclasses.field(default_factory=list)
     uncheckable_reason: str | None = None
 
     def to_dict(self) -> dict:
+        """Returns a JSON-serializable form, for the session record."""
         return {
             'id': self.id, 'text': self.text, 'source_ref': self.source_ref,
             'confidence': self.confidence,
@@ -51,7 +58,8 @@ class PunchlistItem:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> 'PunchlistItem':
+    def from_dict(cls, data: dict) -> PunchlistItem:
+        """Rebuilds an item from `to_dict` output (a named constructor)."""
         return cls(
             id=data['id'], text=data['text'], source_ref=data['source_ref'],
             confidence=data.get('confidence', 'derived'),
@@ -80,6 +88,7 @@ class Verdict:
     check_kind: str = ''
 
     def to_dict(self) -> dict:
+        """Returns the verdict as a plain dict."""
         return dataclasses.asdict(self)
 
 
@@ -89,20 +98,19 @@ class CheckContext:
 
     Attributes:
       root: Repository working tree.
-      config: A coda.config.Config.
+      config: The settings for this run.
       deadline: time.monotonic() value after which no check may start, or
         None for no limit.
-      changes: A coda.diff.ChangeSet, or None if not computed.
+      changes: The working tree's changes, or None if not computed yet.
     """
 
     root: str
-    config: object
+    config: config_module.Config
     deadline: float | None = None
-    changes: object = None
+    changes: diff.ChangeSet | None = None
 
-    def changeset(self):
+    def changeset(self) -> diff.ChangeSet:
         """Returns the working tree's ChangeSet, computed once on demand."""
         if self.changes is None:
-            from coda import diff
             self.changes = diff.from_git(self.root)
         return self.changes

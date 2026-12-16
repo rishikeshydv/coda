@@ -105,11 +105,13 @@ def run_fixture(path: str) -> FixtureResult:
     return result
 
 
-def run_corpus(corpus: str) -> list:
+def run_corpus(corpus: str) -> list[FixtureResult]:
+    """Runs every fixture under `corpus` and returns their results."""
     return [run_fixture(path) for path in load_fixtures(corpus)]
 
 
-def summarize(results: list) -> dict:
+def summarize(results: list[FixtureResult]) -> dict:
+    """Groups results into caught, missed, warned and false positives."""
     must_fail = [r for r in results if r.label == 'must_fail']
     must_warn = [r for r in results if r.label == 'must_warn']
     must_pass = [r for r in results if r.label == 'must_pass']
@@ -127,7 +129,8 @@ def summarize(results: list) -> dict:
     }
 
 
-def render_text(results: list) -> str:
+def render_text(results: list[FixtureResult]) -> str:
+    """Formats the results as a plain-text report for the terminal."""
     s = summarize(results)
     quiet = s['must_pass'] + s['must_warn']
     lines = [
@@ -153,7 +156,8 @@ def render_text(results: list) -> str:
     return '\n'.join(lines)
 
 
-def render_markdown(results: list) -> str:
+def render_markdown(results: list[FixtureResult]) -> str:
+    """Formats the results as the Markdown report committed as AUDIT.md."""
     s = summarize(results)
     out = [
         '# Coda audit: gaming corpus', '',

@@ -1,6 +1,7 @@
 """Tests for the per-language understanding of source files."""
 
 import os
+import threading
 
 import pytest
 
@@ -32,6 +33,29 @@ def test_registry_covers_the_four_languages():
 ])
 def test_files_map_to_their_language(path, language):
     assert languages.for_path(path).NAME == language
+
+
+def test_the_registry_is_never_seen_half_loaded_from_many_threads():
+    # The check engine looks languages up from worker threads, and a
+    # half-built registry once made a .rs file look unreadable.
+    results = []
+    for _ in range(20):
+        languages.all_languages.cache_clear()
+        barrier = threading.Barrier(8)
+
+        def look_up():
+            barrier.wait()
+            results.append(languages.for_path('crates/g/src/lib.rs'))
+
+        threads = [threading.Thread(target=look_up) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert len(results) == 160
+    assert all(language is not None and language.NAME == 'rust'
+               for language in results)
+    assert len(languages.all_languages()) == 4
 
 
 def test_unknown_files_have_no_language():

@@ -93,7 +93,7 @@ def package_name(text: str) -> str:
     return ''
 
 
-def declarations(text: str, relative: str = '') -> list:
+def declarations(text: str, relative: str = '') -> list[languages.Decl]:
     """Finds top-level declarations."""
     tokens = tokenize(text)
     in_test_file = relative.endswith('_test.go')

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 import os
 import re
 
@@ -15,7 +16,8 @@ EXTENSIONS = ('.py',)
 _SKIP_DECORATOR = re.compile(r'(?:^|\.)skip(?:\(|$)')
 
 
-def python_defs(tree: ast.AST, prefix: str = ''):
+def python_defs(tree: ast.AST,
+                prefix: str = '') -> Iterator[tuple[str, ast.AST]]:
     """Yields (qualified_name, node) for every definition in a module.
 
     Functions, async functions and classes at any depth (qualified with
@@ -37,7 +39,7 @@ def python_defs(tree: ast.AST, prefix: str = ''):
             yield from python_defs(node, prefix)
 
 
-def declarations(text: str, relative: str = '') -> list:
+def declarations(text: str, relative: str = '') -> list[languages.Decl]:
     """Returns the module's declarations. Raises SyntaxError if unparsable."""
     decls = []
     for qualified, node in python_defs(ast.parse(text)):
