@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import os
 
-from coda import langs, languages
+from coda import langs
+from coda import languages
 
 _MAX_FILES_PARSED = 3000
 

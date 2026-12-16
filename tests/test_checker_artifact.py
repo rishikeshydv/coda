@@ -3,17 +3,18 @@
 import pytest
 
 from coda import config as config_module
-from coda.checkers import _tslex, artifact
-from coda.model import Check, CheckContext, PunchlistItem
+from coda import model
+from coda.checkers import _tslex
+from coda.checkers import artifact
 
 
 def _ctx(root):
-    return CheckContext(root=str(root), config=config_module.Config())
+    return model.CheckContext(root=str(root), config=config_module.Config())
 
 
 def _run(root, **params):
-    item = PunchlistItem('p1', 'x', 'p.md:1')
-    return artifact.check(Check('artifact', params), item, _ctx(root))
+    item = model.PunchlistItem('p1', 'x', 'p.md:1')
+    return artifact.check(model.Check('artifact', params), item, _ctx(root))
 
 
 def _write(root, relative, text):

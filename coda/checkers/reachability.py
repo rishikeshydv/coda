@@ -22,7 +22,8 @@ from __future__ import annotations
 import os
 import re
 
-from coda import langs, languages
+from coda import langs
+from coda import languages
 
 _PATH_LIKE = re.compile(r'[/\\]|\.\w{1,4}$')
 
@@ -73,8 +74,9 @@ def check(check, item, context):
                                'is expected')
 
     into = params.get('into')
-    targets = _targets(root, into.replace('::', '.'), context) if into \
-        else None
+    targets = None
+    if into:
+        targets = _targets(root, into.replace('::', '.'), context)
     if into and not targets:
         return 'uncheckable', f'cannot find {into} to look for a caller in'
 

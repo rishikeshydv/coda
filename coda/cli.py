@@ -3,14 +3,25 @@
 from __future__ import annotations
 
 import argparse
+import datetime
+import glob
 import json
 import os
+import shutil
 import sys
 import time
 
 from coda import config as config_module
-from coda import langs, paths
+from coda import engine
+from coda import evalharness
+from coda import extract
+from coda import langs
+from coda import model
+from coda import paths
+from coda import replay
 from coda.adapters import claude_code
+from coda.adapters import cursor
+from coda.extract import extractor
 from coda.plan import resolver
 from coda.plan.sources import plan_file
 from coda.plan.sources import tickets as ticket_source
@@ -31,14 +42,16 @@ def _doctor(args: argparse.Namespace) -> int:
         language, ())]
     limits = ', '.join(
         f'{tool} {config.timeout_for_command(tool):g}s' for tool in tools)
-    print(f'mode:            {config.mode}'
-          f'{"  (observe and record; never blocks or prints)" if config.mode == "shadow" else "  (blocks and reports)"}')
+    mode_note = ('observe and record; never blocks or prints'
+                 if config.mode == 'shadow' else 'blocks and reports')
+    budget_note = ('' if config.budget_explicit
+                   else ' (grows with the slowest tool the plan names)')
+    print(f'mode:            {config.mode}  ({mode_note})')
     print(f'languages:       {", ".join(detected) or "none detected"}')
     print(f'time limits:     {limits + "; " if limits else ""}'
           f'other checks {config.check_timeout:g}s each')
-    print(f'session budget:  {config.budget_seconds:g}s'
-          f'{"" if config.budget_explicit else " (grows with the slowest tool the plan names)"}'
-          f', {config.max_rounds} rounds')
+    print(f'session budget:  {config.budget_seconds:g}s{budget_note}, '
+          f'{config.max_rounds} rounds')
     print(f'coda home:       {paths.coda_home()}')
     print(f'plans directory: {plans_dir}  (from {source})')
     print(f'  exists:        {os.path.isdir(plans_dir)}')
@@ -71,30 +84,26 @@ def _doctor(args: argparse.Namespace) -> int:
 
 def _extract(args: argparse.Namespace) -> int:
     """Prints the punchlist for a plan file as JSON."""
-    from coda.extract import Extractor
     try:
         with open(args.plan, 'r', encoding='utf-8') as plan:
             text = plan.read()
     except OSError as error:
         print(f'coda: cannot read {args.plan}: {error}', file=sys.stderr)
         return 1
-    items = Extractor().extract(text, args.plan)
+    items = extractor.Extractor().extract(text, args.plan)
     print(json.dumps([item.to_dict() for item in items], indent=2))
     return 0
 
 
 def _check(args: argparse.Namespace) -> int:
     """Runs the full pipeline against the working tree and prints verdicts."""
-    from coda import config as config_module
-    from coda import engine, extract
-    from coda.model import CheckContext
     cwd = os.path.abspath(args.cwd)
     config = config_module.load(cwd)
     config.sensitivity = config.sensitivity or args.sensitivity
     if args.plan:
         try:
             with open(args.plan, 'r', encoding='utf-8') as plan:
-                items = extract.Extractor().extract(plan.read(), args.plan)
+                items = extractor.Extractor().extract(plan.read(), args.plan)
         except OSError as error:
             print(f'coda: cannot read {args.plan}: {error}', file=sys.stderr)
             return 1
@@ -108,7 +117,8 @@ def _check(args: argparse.Namespace) -> int:
                   '(Try `coda doctor`, or pass --plan FILE.)')
             return 0
         items = extract.punchlist_for(resolution)
-    verdicts = engine.run_checks(items, CheckContext(root=cwd, config=config))
+    context = model.CheckContext(root=cwd, config=config)
+    verdicts = engine.run_checks(items, context)
     by_id = {verdict.item_id: verdict for verdict in verdicts}
     blocking = 0
     for item in items:
@@ -132,7 +142,6 @@ _PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def _install(args: argparse.Namespace) -> int:
     """Registers the Stop hook for hosts other than the Claude Code plugin."""
-    from coda.adapters import cursor
     hook = os.path.join(_PLUGIN_ROOT, 'bin', 'coda-hook')
     project = os.path.abspath(args.project)
     try:
@@ -146,7 +155,6 @@ def _install(args: argparse.Namespace) -> int:
 
 
 def _uninstall(args: argparse.Namespace) -> int:
-    from coda.adapters import cursor
     project = os.path.abspath(args.project)
     try:
         changed = cursor.uninstall(project)
@@ -159,7 +167,6 @@ def _uninstall(args: argparse.Namespace) -> int:
 
 def _purge(args: argparse.Namespace) -> int:
     """Deletes Coda's state directory (session records and logs)."""
-    import shutil
     home = paths.coda_home()
     if not os.path.isdir(home):
         print(f'Nothing to remove: {home} does not exist.')
@@ -180,9 +187,6 @@ _OUTCOME_LABELS = {'shadow-block': 'would BLOCK (shadow)',
 
 def _log(args: argparse.Namespace) -> int:
     """Shows what Coda did in each recorded session, in plain terms."""
-    import datetime
-    import glob
-    import json
     home = args.home or paths.coda_home()
     files = sorted(glob.glob(os.path.join(home, 'sessions', '*.json')),
                    key=os.path.getmtime)
@@ -229,7 +233,6 @@ def _log(args: argparse.Namespace) -> int:
 
 def _replay(args: argparse.Namespace) -> int:
     """Measures the false-done rate on past sessions, locally."""
-    from coda import replay
     try:
         seconds = replay.parse_since(args.since)
     except ValueError as error:
@@ -243,7 +246,6 @@ def _replay(args: argparse.Namespace) -> int:
 
 def _eval(args: argparse.Namespace) -> int:
     """Runs the gaming corpus and prints the report."""
-    from coda import evalharness
     if not os.path.isdir(args.corpus):
         print(f'coda: no such corpus directory: {args.corpus}',
               file=sys.stderr)

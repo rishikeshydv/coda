@@ -3,9 +3,11 @@
 import json
 import os
 
-from coda import cli, paths, pipeline, session
-
-from conftest import all_met, always_unmet, make_deps, make_items
+from coda import cli
+from coda import paths
+from coda import pipeline
+from coda import session
+from tests import helpers
 
 
 def _record(event):
@@ -13,7 +15,7 @@ def _record(event):
 
 
 def test_every_checked_claim_leaves_an_audit_entry(coda_env, event):
-    deps = make_deps(make_items('add a', 'add b'), always_unmet)
+    deps = helpers.make_deps(helpers.make_items('add a', 'add b'), helpers.always_unmet)
     for _ in range(4):
         pipeline.run(event, deps)
     history = _record(event)['history']
@@ -28,14 +30,14 @@ def test_every_checked_claim_leaves_an_audit_entry(coda_env, event):
 
 
 def test_a_successful_claim_is_recorded_as_silent(coda_env, event):
-    pipeline.run(event, make_deps(make_items('x'), all_met))
+    pipeline.run(event, helpers.make_deps(helpers.make_items('x'), helpers.all_met))
     [entry] = _record(event)['history']
     assert entry['outcome'] == 'silent' and entry['blockers'] == []
 
 
 def test_history_is_bounded(coda_env, event, monkeypatch):
     monkeypatch.setattr(pipeline, '_MAX_HISTORY', 3)
-    deps = make_deps(make_items('x'), all_met)
+    deps = helpers.make_deps(helpers.make_items('x'), helpers.all_met)
     for _ in range(7):
         pipeline.run(event, deps)
     assert len(_record(event)['history']) == 3
@@ -45,9 +47,9 @@ def test_log_command_tells_the_story(coda_env, event, capsys):
     state = {'fixed': False}
 
     def engine(items, context):
-        return (all_met if state['fixed'] else always_unmet)(items, context)
+        return (helpers.all_met if state['fixed'] else helpers.always_unmet)(items, context)
 
-    deps = make_deps(make_items('add the thing'), engine)
+    deps = helpers.make_deps(helpers.make_items('add the thing'), engine)
     pipeline.run(event, deps)
     state['fixed'] = True
     pipeline.run(event, deps)

@@ -11,9 +11,8 @@ import os
 import re
 import subprocess
 
-_SKIP_DIRS = frozenset({'target', 'vendor', '.cargo', '.git', '__pycache__', 'node_modules', '.venv', 'venv',
-                        '.pytest_cache', '.mypy_cache', '.ruff_cache',
-                        'dist', 'build', '.tox', '.coda'})
+from coda import langs
+
 _HUNK = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 _MAX_FILE_BYTES = 1024 * 1024
 
@@ -67,8 +66,8 @@ def from_dirs(base: str | None, repo: str) -> ChangeSet:
             continue
         new_lines = new_text.splitlines()
         if old_text is None:
-            files[path] = FileChange(path, is_new=True,
-                                     added_lines=set(range(1, len(new_lines) + 1)))
+            every_line = set(range(1, len(new_lines) + 1))
+            files[path] = FileChange(path, is_new=True, added_lines=every_line)
             continue
         matcher = difflib.SequenceMatcher(
             None, old_text.splitlines(), new_lines, autojunk=False)
@@ -145,7 +144,7 @@ def _git(root: str, *args: str) -> str | None:
 def _tree(root: str) -> dict:
     files = {}
     for directory, dirnames, names in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
+        dirnames[:] = [d for d in dirnames if d not in langs.SKIP_DIRS]
         for name in names:
             full = os.path.join(directory, name)
             text = _read(full)

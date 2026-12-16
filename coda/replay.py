@@ -24,9 +24,12 @@ import re
 import time
 
 from coda import config as config_module
-from coda import extract, engine, paths, prefilter
+from coda import engine
+from coda import extract
+from coda import model
+from coda import paths
+from coda import prefilter
 from coda.adapters import claude_code
-from coda.model import CheckContext
 from coda.plan import resolver
 
 _SINCE = re.compile(r'^(\d+)([hdw])$')
@@ -128,7 +131,7 @@ def _replay_session(path: str, cutoff: float) -> SessionResult | None:
     config.allow_execution = False
     config.sensitivity = False
     verdicts = {v.item_id: v for v in engine.run_checks(
-        items, CheckContext(root=cwd, config=config))}
+        items, model.CheckContext(root=cwd, config=config))}
     for item in items:
         verdict = verdicts.get(item.id)
         if verdict and verdict.status == 'unmet' and (

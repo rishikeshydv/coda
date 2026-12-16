@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import threading
 import time
+from typing import NamedTuple
 
-from coda import checkers, safety
-from coda.model import Verdict
+from coda import checkers
+from coda import model
+from coda import safety
 
 _MAX_PARALLEL = 4
 _POLL_SECONDS = 0.005
@@ -19,42 +21,61 @@ _MAX_OBSERVED = 900
 _RANK = {'unmet': 0, 'error': 1, 'met': 2, 'uncheckable': 3, 'advisory': 4}
 
 
-def run_checks(items: list, context) -> list:
-    """Checks every item and returns one Verdict per item, in item order.
+class _Job(NamedTuple):
+    """One check of one item, waiting to run."""
+
+    rank: int  # Cost rank of the checker kind: cheapest runs first.
+    order: int  # Position of the item in the punchlist.
+    item: model.PunchlistItem
+    check: model.Check
+
+
+class _Outcome(NamedTuple):
+    """What one check found."""
+
+    kind: str
+    status: str
+    observed: str
+    advisory: bool  # An unmet advisory check never blocks.
+
+
+def run_checks(items: list[model.PunchlistItem],
+               context: model.CheckContext) -> list[model.Verdict]:
+    """Checks every item and returns one verdict per item, in item order.
 
     Args:
-      items: PunchlistItems to check.
-      context: A CheckContext (root, config, deadline).
+      items: The punchlist to check.
+      context: Where to check (repository root), the settings, and the
+        deadline after which no new check may start.
 
     Returns:
       Verdicts. An item with no checks is `uncheckable`. Checks that cannot
       start before the context deadline are reported as `error`.
     """
-    jobs = []
-    for order, item in enumerate(items):
-        for check in item.checks:
-            jobs.append((checkers.cost_rank(check.kind), order, item, check))
-    jobs.sort(key=lambda job: (job[0], job[1]))
+    jobs = [_Job(checkers.cost_rank(check.kind), order, item, check)
+            for order, item in enumerate(items) for check in item.checks]
+    jobs.sort(key=lambda job: (job.rank, job.order))
     results = _schedule(jobs, context)
+    strict = bool(getattr(context.config, 'strict_reachability', False))
 
     verdicts = []
     for item in items:
         if not item.checks:
-            verdicts.append(Verdict(item.id, 'uncheckable',
-                                    item.uncheckable_reason or '', ''))
+            verdicts.append(model.Verdict(
+                item.id, 'uncheckable', item.uncheckable_reason or '', ''))
             continue
-        strict = bool(getattr(context.config, 'strict_reachability', False))
-        verdicts.append(_combine(item, [
-            (check.kind, *results[(item.id, index)],
-             bool(check.params.get('advisory')) and not strict)
-            for index, check in enumerate(item.checks)]))
+        outcomes = []
+        for index, check in enumerate(item.checks):
+            status, observed = results[(item.id, index)]
+            advisory = bool(check.params.get('advisory')) and not strict
+            outcomes.append(_Outcome(check.kind, status, observed, advisory))
+        verdicts.append(_combine(item, outcomes))
     return verdicts
 
 
-def _combine(item, outcomes: list) -> Verdict:
+def _combine(item: model.PunchlistItem,
+             outcomes: list[_Outcome]) -> model.Verdict:
     """Merges one item's check outcomes into a single verdict.
-
-    Each outcome is (kind, status, observed, advisory).
 
     unmet beats error beats met beats uncheckable, so an item is met if at
     least one check proved it and none disproved it; checks that merely
@@ -65,39 +86,47 @@ def _combine(item, outcomes: list) -> Verdict:
     a problem and nothing else did, the verdict is `advisory`: worth saying,
     not worth blocking.
     """
-    firm = [o for o in outcomes if not o[3]]
-    advisory_unmet = [o for o in outcomes if o[3] and o[1] == 'unmet']
+    firm = [outcome for outcome in outcomes if not outcome.advisory]
+    advisory_unmet = [outcome for outcome in outcomes
+                      if outcome.advisory and outcome.status == 'unmet']
     if firm:
         verdict = _decide(item, firm)
         if advisory_unmet and verdict.status in ('met', 'uncheckable'):
-            return _advisory(item, advisory_unmet)
+            return _advisory(item, advisory_unmet[0])
         return verdict
     if advisory_unmet:
-        return _advisory(item, advisory_unmet)
+        return _advisory(item, advisory_unmet[0])
     return _decide(item, outcomes)
 
 
-def _advisory(item, outcomes: list) -> Verdict:
-    kind, _, text, _ = outcomes[0]
-    return Verdict(item.id, 'advisory',
-                   f'{kind}: {text} (the plan did not ask for this, so it '
-                   'does not block)'[:_MAX_OBSERVED], kind)
+def _advisory(item: model.PunchlistItem, outcome: _Outcome) -> model.Verdict:
+    note = (f'{outcome.kind}: {outcome.observed} (the plan did not ask for '
+            'this, so it does not block)')
+    return model.Verdict(item.id, 'advisory', note[:_MAX_OBSERVED],
+                         outcome.kind)
 
 
-def _decide(item, outcomes: list) -> Verdict:
-    best = min(outcomes, key=lambda o: _RANK[o[1]])
-    status = best[1]
+def _decide(item: model.PunchlistItem,
+            outcomes: list[_Outcome]) -> model.Verdict:
+    best = min(outcomes, key=lambda outcome: _RANK[outcome.status])
     deciding, seen_kinds = [], set()
     for outcome in outcomes:  # One line per checker kind is enough evidence.
-        if outcome[1] == status and outcome[0] not in seen_kinds:
-            seen_kinds.add(outcome[0])
+        if outcome.status == best.status and outcome.kind not in seen_kinds:
+            seen_kinds.add(outcome.kind)
             deciding.append(outcome)
-    observed = '; '.join(f'{kind}: {text}' for kind, _, text, _ in deciding)
-    return Verdict(item.id, status, observed[:_MAX_OBSERVED], best[0])
+    observed = '; '.join(f'{outcome.kind}: {outcome.observed}'
+                         for outcome in deciding)
+    return model.Verdict(item.id, best.status, observed[:_MAX_OBSERVED],
+                         best.kind)
 
 
-def _schedule(jobs: list, context) -> dict:
-    """Runs jobs with bounded parallelism and per-check timeouts."""
+def _schedule(jobs: list[_Job],
+              context: model.CheckContext) -> dict[tuple, tuple[str, str]]:
+    """Runs jobs with bounded parallelism and per-check timeouts.
+
+    Returns:
+      A (status, observed) pair per (item id, check index).
+    """
     results = {}
     pending = list(jobs)
     running = []  # (thread, box, started, job)
@@ -115,7 +144,7 @@ def _schedule(jobs: list, context) -> dict:
             running.append((thread, box, time.monotonic(), job))
         still_running = []
         for thread, box, started, job in running:
-            timeout = context.config.timeout_for_check(job[3])
+            timeout = context.config.timeout_for_check(job.check)
             if not thread.is_alive():
                 results[_key(job)] = box.get(
                     'result', ('error', 'checker produced no result'))
@@ -131,22 +160,24 @@ def _schedule(jobs: list, context) -> dict:
     return results
 
 
-def _key(job):
-    _, _, item, check = job
-    return (item.id, item.checks.index(check))
+def _key(job: _Job) -> tuple[str, int]:
+    return (job.item.id, job.item.checks.index(job.check))
 
 
-def _run_one(job, context, box: dict) -> None:
-    _, _, item, check = job
-    module = checkers.load(check.kind)
+def _run_one(job: _Job, context: model.CheckContext, box: dict) -> None:
+    """Runs one check on a worker thread and leaves its result in `box`."""
+    module = checkers.load(job.check.kind)
     if module is None:
-        box['result'] = ('uncheckable', f'no {check.kind} checker available')
+        box['result'] = ('uncheckable',
+                         f'no {job.check.kind} checker available')
         return
     try:
-        status, observed = module.check(check, item, context)
+        status, observed = module.check(job.check, job.item, context)
         if status not in _RANK:
             raise ValueError(f'checker returned status {status!r}')
         box['result'] = (status, str(observed))
     except Exception as error:  # pylint: disable=broad-except
-        safety.log_error(None, f'{check.kind} checker')
+        # Isolation boundary: a crashing checker must not take the others
+        # down with it, and is reported as `error`, never as `unmet`.
+        safety.log_error(None, f'{job.check.kind} checker')
         box['result'] = ('error', f'{type(error).__name__}: {error}')

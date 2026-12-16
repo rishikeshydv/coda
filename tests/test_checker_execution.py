@@ -8,17 +8,17 @@ import time
 import pytest
 
 from coda import config as config_module
+from coda import model
 from coda.checkers import execution
-from coda.model import Check, CheckContext, PunchlistItem
 
 
 def _run(root, command, text=None, timeout=30.0):
     config = config_module.Config()
     config.check_timeout = timeout
-    item = PunchlistItem('p1', text if text is not None else f'Run `{command}`',
+    item = model.PunchlistItem('p1', text if text is not None else f'Run `{command}`',
                          'p.md:1')
-    return execution.check(Check('execution', {'command': command}), item,
-                           CheckContext(root=str(root), config=config))
+    return execution.check(model.Check('execution', {'command': command}), item,
+                           model.CheckContext(root=str(root), config=config))
 
 
 def _script(tmp_path, body, name='s.py'):

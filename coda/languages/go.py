@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 
 from coda import langs
-from coda.languages import Decl, match_closing
+from coda import languages
 
 NAME = 'go'
 EXTENSIONS = ('.go',)
@@ -118,7 +118,7 @@ def _function(tokens: list, index: int, in_test_file: bool):
     position = index + 1
     receiver = None
     if tokens[position][1] == '(':
-        close = match_closing(tokens, position, '(', ')')
+        close = languages.match_closing(tokens, position, '(', ')')
         idents = [t[1] for t in tokens[position + 1:close]
                   if t[0] == 'ident']
         if idents:
@@ -130,15 +130,15 @@ def _function(tokens: list, index: int, in_test_file: bool):
     body_open = _body_open(tokens, position + 1)
     end_line, skipped = line, False
     if body_open is not None:
-        close = match_closing(tokens, body_open, '{', '}')
+        close = languages.match_closing(tokens, body_open, '{', '}')
         end_line = tokens[close][2]
         skipped = _skips_unconditionally(tokens, body_open, close)
     is_test = (in_test_file and receiver is None
                and name.startswith(_TEST_PREFIXES))
     qualified = f'{receiver}.{name}' if receiver else name
-    return Decl(name, qualified, 'method' if receiver else 'function',
-                name[:1].isupper(), line, end_line, is_test,
-                is_test and skipped)
+    kind = 'method' if receiver else 'function'
+    return languages.Decl(name, qualified, kind, name[:1].isupper(), line,
+                          end_line, is_test, is_test and skipped)
 
 
 def _body_open(tokens: list, start: int):
@@ -156,7 +156,7 @@ def _body_open(tokens: list, start: int):
         elif value == '{' and parens == 0:
             previous = tokens[position - 1][1]
             if previous in ('interface', 'struct'):  # A type literal.
-                position = match_closing(tokens, position, '{', '}')
+                position = languages.match_closing(tokens, position, '{', '}')
                 continue
             return position
     return None
@@ -184,7 +184,7 @@ def _declaration_group(tokens: list, index: int, keyword: str) -> list:
     if position >= len(tokens):
         return []
     if tokens[position][1] == '(':
-        close = match_closing(tokens, position, '(', ')')
+        close = languages.match_closing(tokens, position, '(', ')')
         found, depth, previous_line = [], 0, tokens[position][2]
         for token in tokens[position:close + 1]:
             if token[1] in '({':
@@ -193,8 +193,8 @@ def _declaration_group(tokens: list, index: int, keyword: str) -> list:
                 depth -= 1
             elif (token[0] == 'ident' and depth == 1
                   and token[2] != previous_line):
-                found.append(Decl(token[1], None, kind, token[1][:1].isupper(),
-                                  token[2]))
+                found.append(languages.Decl(
+                    token[1], None, kind, token[1][:1].isupper(), token[2]))
             previous_line = token[2]
         # The first entry shares the line of `(` only in one-line groups.
         return found
@@ -206,8 +206,8 @@ def _declaration_group(tokens: list, index: int, keyword: str) -> list:
         following = tokens[position + 1][1]
         if following in ('struct', 'interface'):
             refined = following
-    found = [Decl(name, None, refined, name[:1].isupper(),
-                  tokens[position][2])]
+    found = [languages.Decl(name, None, refined, name[:1].isupper(),
+                            tokens[position][2])]
     if refined == 'struct' and position + 2 < len(tokens) and (
             tokens[position + 2][1] == '{'):
         found.extend(_struct_fields(tokens, name, position + 2))
@@ -216,7 +216,7 @@ def _declaration_group(tokens: list, index: int, keyword: str) -> list:
 
 def _struct_fields(tokens: list, owner: str, open_index: int) -> list:
     """Fields of `type Owner struct { ... }`: the first name on each line."""
-    close = match_closing(tokens, open_index, '{', '}')
+    close = languages.match_closing(tokens, open_index, '{', '}')
     fields, depth, previous_line = [], 0, tokens[open_index][2]
     for token in tokens[open_index:close + 1]:
         if token[1] in '{(':
@@ -225,8 +225,9 @@ def _struct_fields(tokens: list, owner: str, open_index: int) -> list:
             depth -= 1
         elif (token[0] == 'ident' and depth == 1
               and token[2] != previous_line):
-            fields.append(Decl(token[1], f'{owner}.{token[1]}', 'field',
-                               token[1][:1].isupper(), token[2]))
+            fields.append(languages.Decl(
+                token[1], f'{owner}.{token[1]}', 'field',
+                token[1][:1].isupper(), token[2]))
         previous_line = token[2]
     return fields
 
@@ -261,13 +262,13 @@ def uses(text: str) -> dict:
 def _skip_import(tokens: list, index: int) -> int:
     position = index + 1
     if position < len(tokens) and tokens[position][1] == '(':
-        return match_closing(tokens, position, '(', ')') + 1
+        return languages.match_closing(tokens, position, '(', ')') + 1
     while position < len(tokens) and tokens[position][0] != 'string':
         position += 1
     return position + 1
 
 
-def is_public_api(root: str, relative: str, decl: Decl) -> bool:
+def is_public_api(root: str, relative: str, decl: languages.Decl) -> bool:
     """True for an exported name in a non-main, non-internal package."""
     if not decl.exported or relative.endswith('_test.go'):
         return False

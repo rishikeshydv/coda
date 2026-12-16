@@ -7,23 +7,21 @@ import time
 import pytest
 
 from coda import config as config_module
+from coda import model
 from coda import paths
 from coda import pipeline
 from coda import report
 from coda import session
-from coda.model import Verdict
-
-from conftest import (all_met, always_unmet, make_deps, make_items,
-                      parse_stdout)
+from tests import helpers
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_loop_is_capped_and_release_message_is_emitted_exactly_once(
         coda_env, event):
-    deps = make_deps(make_items('add retry'), always_unmet)
+    deps = helpers.make_deps(helpers.make_items('add retry'), helpers.always_unmet)
     outcomes = [pipeline.run(event, deps) for _ in range(6)]
-    decisions = [parse_stdout(o) for o in outcomes]
+    decisions = [helpers.parse_stdout(o) for o in outcomes]
 
     for round_number in range(3):  # Rounds 1-3 send the agent back.
         assert decisions[round_number]['decision'] == 'block'
@@ -36,19 +34,19 @@ def test_loop_is_capped_and_release_message_is_emitted_exactly_once(
 
 
 def test_release_is_one_line(coda_env, event):
-    deps = make_deps(make_items('a', 'b', 'c'), always_unmet)
+    deps = helpers.make_deps(helpers.make_items('a', 'b', 'c'), helpers.always_unmet)
     outcomes = [pipeline.run(event, deps) for _ in range(4)]
-    line = parse_stdout(outcomes[3])['systemMessage']
+    line = helpers.parse_stdout(outcomes[3])['systemMessage']
     assert '\n' not in line
     assert all(text in line for text in ('a', 'b', 'c'))
 
 
 def test_max_rounds_is_configurable(coda_env, event, monkeypatch):
     monkeypatch.setenv('CODA_MAX_ROUNDS', '1')
-    deps = make_deps(make_items('x'), always_unmet)
+    deps = helpers.make_deps(helpers.make_items('x'), helpers.always_unmet)
     first, second = (pipeline.run(event, deps) for _ in range(2))
-    assert parse_stdout(first)['decision'] == 'block'
-    assert 'decision' not in parse_stdout(second)
+    assert helpers.parse_stdout(first)['decision'] == 'block'
+    assert 'decision' not in helpers.parse_stdout(second)
 
 
 def test_wall_clock_budget_releases_the_turn(coda_env, event, monkeypatch):
@@ -56,13 +54,13 @@ def test_wall_clock_budget_releases_the_turn(coda_env, event, monkeypatch):
 
     def sleepy(items, context):
         time.sleep(0.3)
-        return always_unmet(items, context)
+        return helpers.always_unmet(items, context)
 
-    deps = make_deps(make_items('slow thing'), sleepy)
+    deps = helpers.make_deps(helpers.make_items('slow thing'), sleepy)
     first = pipeline.run(event, deps)
     second = pipeline.run(event, deps)
-    assert parse_stdout(first)['decision'] == 'block'
-    released = parse_stdout(second)
+    assert helpers.parse_stdout(first)['decision'] == 'block'
+    released = helpers.parse_stdout(second)
     assert 'decision' not in released
     assert 'time budget' in released['systemMessage']
     assert pipeline.run(event, deps).stdout == ''
@@ -78,21 +76,21 @@ def test_budget_exhausted_before_a_round_releases_without_running(
 
     def engine(items, context):
         calls.append(1)
-        return always_unmet(items, context)
+        return helpers.always_unmet(items, context)
 
-    outcome = pipeline.run(event, make_deps(make_items('x'), engine))
+    outcome = pipeline.run(event, helpers.make_deps(helpers.make_items('x'), engine))
     assert calls == []
-    assert 'left over' in parse_stdout(outcome)['systemMessage']
+    assert 'left over' in helpers.parse_stdout(outcome)['systemMessage']
 
 
 def test_success_after_fix_is_silent_and_stays_silent(coda_env, event):
     state = {'fixed': False}
 
     def engine(items, context):
-        return (all_met if state['fixed'] else always_unmet)(items, context)
+        return (helpers.all_met if state['fixed'] else helpers.always_unmet)(items, context)
 
-    deps = make_deps(make_items('x'), engine)
-    assert parse_stdout(pipeline.run(event, deps))['decision'] == 'block'
+    deps = helpers.make_deps(helpers.make_items('x'), engine)
+    assert helpers.parse_stdout(pipeline.run(event, deps))['decision'] == 'block'
     state['fixed'] = True
     assert pipeline.run(event, deps).stdout == ''
 
@@ -115,7 +113,7 @@ def test_chaos_exception_at_every_boundary_exits_zero_and_is_logged(
     def boom(*args, **kwargs):
         raise RuntimeError(marker)
 
-    deps = make_deps(make_items('x'), always_unmet)
+    deps = helpers.make_deps(helpers.make_items('x'), helpers.always_unmet)
     if stage == 'config.load':
         monkeypatch.setattr(config_module, 'load', boom)
     elif stage == 'store.load':
@@ -141,7 +139,7 @@ def test_chaos_exception_at_every_boundary_exits_zero_and_is_logged(
 
 def test_exit2_mode_uses_stderr_and_code_2(coda_env, event, monkeypatch):
     monkeypatch.setenv('CODA_BLOCK_MODE', 'exit2')
-    outcome = pipeline.run(event, make_deps(make_items('x'), always_unmet))
+    outcome = pipeline.run(event, helpers.make_deps(helpers.make_items('x'), helpers.always_unmet))
     assert outcome.exit_code == 2
     assert 'x' in outcome.stderr
     assert outcome.stdout == ''

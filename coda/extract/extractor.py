@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import hashlib
 
+from coda import model
 from coda.extract import rules
-from coda.model import Check, PunchlistItem
 
 _CHECK_KINDS = ('artifact', 'execution', 'reachability', 'sensitivity')
 _UNSUPPORTED = 'the model proposed a check the source text does not support'
@@ -38,7 +38,7 @@ class Extractor:
         key = hashlib.sha256(f'{source}\0{id_prefix}\0{text}'.encode()
                              ).hexdigest()
         if key in self.cache:
-            return [PunchlistItem.from_dict(d) for d in self.cache[key]]
+            return [model.PunchlistItem.from_dict(d) for d in self.cache[key]]
         items = self._extract_uncached(text, source, id_prefix)
         self.cache[key] = [item.to_dict() for item in items]
         return items
@@ -57,7 +57,7 @@ class Extractor:
                 for item in rules.extract(text, source, id_prefix)]
 
 
-def validate_item(item: PunchlistItem) -> PunchlistItem:
+def validate_item(item: model.PunchlistItem) -> model.PunchlistItem:
     """Drops checks whose parameters are not literally in the item text.
 
     An item left with no supported checks becomes `uncheckable`. This is the
@@ -72,7 +72,8 @@ def validate_item(item: PunchlistItem) -> PunchlistItem:
     return item
 
 
-def _supported(check: Check, text: str) -> bool:
+def _supported(check: model.Check, text: str) -> bool:
+    """True if the check's kind is known and its names appear in `text`."""
     if check.kind not in _CHECK_KINDS:
         return False
     dotted = text.replace('::', '.')  # `a::B` is normalized to `a.B`.
@@ -84,19 +85,25 @@ def _supported(check: Check, text: str) -> bool:
     return True
 
 
-def _validate_model_items(proposed, text, source, id_prefix) -> list:
+def _validate_model_items(proposed: list[dict], text: str, source: str,
+                          id_prefix: str) -> list[model.PunchlistItem]:
+    """Turns a model's proposed items into validated PunchlistItems.
+
+    Items whose text is not verbatim from `text` are dropped.
+    """
     items = []
     lines = text.splitlines()
-    for index, candidate in enumerate(proposed, start=1):
+    for candidate in proposed:
         item_text = candidate['text']
         if not isinstance(item_text, str) or item_text not in text:
             continue  # Not verbatim: drop it.
-        line = next((n for n, l in enumerate(lines, 1) if item_text in l), 1)
-        item = PunchlistItem(
+        line_number = next((number for number, line in enumerate(lines, 1)
+                            if item_text in line), 1)
+        item = model.PunchlistItem(
             id=f'{id_prefix}{len(items) + 1}', text=item_text,
-            source_ref=f'{source}:{line}',
+            source_ref=f'{source}:{line_number}',
             confidence=candidate.get('confidence', 'derived'),
-            checks=[Check(c['kind'], dict(c.get('params', {})))
+            checks=[model.Check(c['kind'], dict(c.get('params', {})))
                     for c in candidate.get('checks', [])])
         if item.confidence not in ('explicit', 'derived'):
             item.confidence = 'derived'

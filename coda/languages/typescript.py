@@ -9,8 +9,8 @@ from __future__ import annotations
 import os
 
 from coda import langs
+from coda import languages
 from coda.checkers import _tslex
-from coda.languages import Decl
 
 NAME = 'typescript'
 EXTENSIONS = ('.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs')
@@ -18,7 +18,7 @@ _INDEX_FILES = ('index.ts', 'index.js', 'index.tsx', 'index.mjs')
 
 
 def declarations(text: str, relative: str = '') -> list:
-    return [Decl(d.name, d.qualified, d.kind, d.exported, d.line)
+    return [languages.Decl(d.name, d.qualified, d.kind, d.exported, d.line)
             for d in _tslex.declarations(text)]  # Extent of body not known.
 
 
@@ -26,7 +26,7 @@ def uses(text: str) -> dict:
     return _tslex.identifier_uses(text)
 
 
-def is_public_api(root: str, relative: str, decl: Decl) -> bool:
+def is_public_api(root: str, relative: str, decl: languages.Decl) -> bool:
     """True if an `index.*` file next to the declaration re-exports it."""
     directory = os.path.dirname(relative)
     return any(_reexports(root, os.path.join(directory, name), decl.name)

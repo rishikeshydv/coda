@@ -5,10 +5,13 @@ import os
 import pytest
 
 from coda import config as config_module
-from coda import langs, languages
-from coda.checkers import artifact, reachability
-from coda.languages import go, rust
-from coda.model import Check, CheckContext, PunchlistItem
+from coda import langs
+from coda import languages
+from coda import model
+from coda.checkers import artifact
+from coda.checkers import reachability
+from coda.languages import go
+from coda.languages import rust
 
 
 def _by_name(decls):
@@ -333,7 +336,7 @@ def test_go_public_api_rules(tmp_path):
 # --- artifact and reachability across languages -----------------------------
 
 def _context(root):
-    return CheckContext(root=str(root), config=config_module.Config())
+    return model.CheckContext(root=str(root), config=config_module.Config())
 
 
 def _write(root, relative, text):
@@ -343,13 +346,13 @@ def _write(root, relative, text):
 
 
 def _art(root, **params):
-    return artifact.check(Check('artifact', params),
-                          PunchlistItem('p1', 'x', 'p:1'), _context(root))
+    return artifact.check(model.Check('artifact', params),
+                          model.PunchlistItem('p1', 'x', 'p:1'), _context(root))
 
 
 def _reach(root, **params):
-    return reachability.check(Check('reachability', params),
-                              PunchlistItem('p1', 'x', 'p:1'), _context(root))
+    return reachability.check(model.Check('reachability', params),
+                              model.PunchlistItem('p1', 'x', 'p:1'), _context(root))
 
 
 def test_artifact_finds_rust_and_go_symbols(tmp_path):

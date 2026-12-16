@@ -8,8 +8,9 @@ import sys
 
 import pytest
 
-from coda.extract import Extractor, rules, validate_item
-from coda.model import Check, PunchlistItem
+from coda import model
+from coda.extract import extractor as extractor_module
+from coda.extract import rules
 
 _PLANS = pathlib.Path(__file__).parent / 'fixtures' / 'plans'
 _EXPECTED = json.loads((_PLANS / 'expected.json').read_text())
@@ -21,7 +22,7 @@ def _kinds(item):
 
 
 def _extract(name):
-    return Extractor().extract((_PLANS / f'{name}.md').read_text(),
+    return extractor_module.Extractor().extract((_PLANS / f'{name}.md').read_text(),
                                str(_PLANS / f'{name}.md'))
 
 
@@ -181,33 +182,33 @@ class _CountingModel:
 
 def test_second_extraction_of_the_same_plan_makes_no_model_call():
     text = '- Add `retry()` to `a.py`\n'
-    model = _CountingModel([{
+    fake_model = _CountingModel([{
         'text': 'Add `retry()` to `a.py`', 'confidence': 'explicit',
         'checks': [{'kind': 'artifact',
                     'params': {'kind': 'symbol', 'name': 'retry'}}]}])
-    extractor = Extractor(model=model)
+    extractor = extractor_module.Extractor(model=fake_model)
     first = extractor.extract(text, 'p.md')
     second = extractor.extract(text, 'p.md')
-    assert model.calls == 1
+    assert fake_model.calls == 1
     assert [i.to_dict() for i in first] == [i.to_dict() for i in second]
 
 
 def test_changed_plan_is_extracted_again():
-    model = _CountingModel([])
-    extractor = Extractor(model=model)
+    fake_model = _CountingModel([])
+    extractor = extractor_module.Extractor(model=fake_model)
     extractor.extract('- Add `a()`\n', 'p.md')
     extractor.extract('- Add `b()`\n', 'p.md')
-    assert model.calls == 2
+    assert fake_model.calls == 2
 
 
 def test_model_cannot_invent_checks_the_text_does_not_support():
     text = '- Add the retry helper\n'
-    model = _CountingModel([{
+    fake_model = _CountingModel([{
         'text': 'Add the retry helper', 'confidence': 'explicit',
         'checks': [{'kind': 'artifact',
                     'params': {'kind': 'symbol', 'name': 'RetryHelper',
                                'path': 'src/secret.py'}}]}])
-    items = Extractor(model=model).extract(text, 'p.md')
+    items = extractor_module.Extractor(model=fake_model).extract(text, 'p.md')
     assert items[0].checks == []
     assert items[0].confidence == 'derived'
     assert items[0].uncheckable_reason
@@ -215,8 +216,8 @@ def test_model_cannot_invent_checks_the_text_does_not_support():
 
 def test_model_item_that_is_not_verbatim_is_dropped_and_rules_take_over():
     text = '- Add `retry()` to `a.py`\n'
-    model = _CountingModel([{'text': 'Make retries great', 'checks': []}])
-    items = Extractor(model=model).extract(text, 'p.md')
+    fake_model = _CountingModel([{'text': 'Make retries great', 'checks': []}])
+    items = extractor_module.Extractor(model=fake_model).extract(text, 'p.md')
     assert items[0].text == 'Add `retry()` to `a.py`'
 
 
@@ -225,16 +226,16 @@ def test_model_failure_degrades_to_rules():
         def extract(self, text):
             raise TimeoutError('model down')
 
-    items = Extractor(model=Broken()).extract('- Add `retry()` to `a.py`\n',
+    items = extractor_module.Extractor(model=Broken()).extract('- Add `retry()` to `a.py`\n',
                                               'p.md')
     assert items and items[0].checks
 
 
 def test_validate_item_downgrades_unsupported_checks():
-    item = PunchlistItem('p1', 'Add the thing', 'p.md:1', 'explicit',
-                         [Check('artifact', {'name': 'NotInText'}),
-                          Check('bogus', {})])
-    assert validate_item(item).checks == []
+    item = model.PunchlistItem('p1', 'Add the thing', 'p.md:1', 'explicit',
+                         [model.Check('artifact', {'name': 'NotInText'}),
+                          model.Check('bogus', {})])
+    assert extractor_module.validate_item(item).checks == []
 
 
 def test_coda_extract_command_prints_json():
@@ -294,7 +295,7 @@ _NOT_DELIVERABLES = {'Display', 'Debug', 'Error', 'Default', 'Clone', 'Self',
 
 @pytest.mark.parametrize('plan', _REAL_PLANS, ids=lambda p: p.stem)
 def test_real_agent_plans_never_demand_standard_library_names(plan):
-    items = Extractor().extract(plan.read_text(), str(plan))
+    items = extractor_module.Extractor().extract(plan.read_text(), str(plan))
     assert items
     for item in items:
         for check in item.checks:
@@ -306,7 +307,7 @@ def test_real_agent_plans_never_demand_standard_library_names(plan):
 
 @pytest.mark.parametrize('plan', _REAL_PLANS, ids=lambda p: p.stem)
 def test_real_agent_plans_demand_few_names_per_bullet_and_no_bare_files(plan):
-    for item in Extractor().extract(plan.read_text(), str(plan)):
+    for item in extractor_module.Extractor().extract(plan.read_text(), str(plan)):
         names = {c.params['name'] for c in item.checks if 'name' in c.params}
         assert len(names) <= 4, (item.text[:80], names)
         paths = [c.params['path'] for c in item.checks if 'path' in c.params]

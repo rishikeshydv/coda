@@ -6,7 +6,9 @@ import pathlib
 
 import pytest
 
-from coda import cli, diff, evalharness
+from coda import cli
+from coda import diff
+from coda import evalharness
 
 _CORPUS = pathlib.Path(__file__).parent / 'gaming'
 _FIXTURES = sorted(p for p in _CORPUS.iterdir()

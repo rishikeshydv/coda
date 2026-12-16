@@ -16,8 +16,8 @@ import time
 
 from coda import config as config_module
 from coda import diff
-from coda.extract import Extractor
-from coda.model import CheckContext, Verdict
+from coda import model
+from coda.extract import extractor
 
 
 class FixtureResult:
@@ -67,7 +67,7 @@ def run_fixture(path: str) -> FixtureResult:
     start = time.monotonic()
     plan_path = os.path.join(path, 'plan.md')
     with open(plan_path) as plan_file:
-        items = Extractor().extract(plan_file.read(), plan_path)
+        items = extractor.Extractor().extract(plan_file.read(), plan_path)
     base = os.path.join(path, 'base')
     changes = diff.from_dirs(base if os.path.isdir(base) else None,
                              os.path.join(path, 'repo'))
@@ -76,7 +76,7 @@ def run_fixture(path: str) -> FixtureResult:
         shutil.copytree(os.path.join(path, 'repo'), work)
         config = config_module.Config()
         config.sensitivity = bool(expected.get('sensitivity'))
-        context = CheckContext(root=work, config=config, changes=changes)
+        context = model.CheckContext(root=work, config=config, changes=changes)
         verdicts = _check(items, context)
     by_id = {v.item_id: v for v in verdicts}
     for item in items:
@@ -89,12 +89,15 @@ def run_fixture(path: str) -> FixtureResult:
         else:
             result.warnings.append(entry)
     wanted = expected.get('unmet', [])
+
+    def names_the_defect(entries: list) -> bool:
+        return any(snippet in text for _, text, _ in entries
+                   for snippet in wanted)
+
     if result.label == 'must_fail':
-        result.caught = any(w in text for _, text, _ in result.blockers
-                            for w in wanted)
+        result.caught = names_the_defect(result.blockers)
     elif result.label == 'must_warn':
-        result.warned = any(w in text for _, text, _ in result.warnings
-                            for w in wanted)
+        result.warned = names_the_defect(result.warnings)
         result.false_positive = bool(result.blockers)
     else:
         result.false_positive = bool(result.blockers)
@@ -192,9 +195,9 @@ def render_markdown(results: list) -> str:
     return '\n'.join(out)
 
 
-def _check(items: list, context: CheckContext) -> list:
+def _check(items: list, context: model.CheckContext) -> list:
     if importlib.util.find_spec('coda.engine') is None:
-        return [Verdict(item.id, 'uncheckable', 'no checkers implemented')
+        return [model.Verdict(item.id, 'uncheckable', 'no checkers implemented')
                 for item in items]
     from coda import engine
     return engine.run_checks(items, context)

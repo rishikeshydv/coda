@@ -64,8 +64,8 @@ def uninstall(project_dir: str) -> bool:
     stop = hooks.get('Stop', [])
     kept = []
     for entry in stop:
-        remaining = [h for h in entry.get('hooks', [])
-                     if _MARKER not in str(h.get('command', ''))]
+        remaining = [hook for hook in entry.get('hooks', [])
+                     if _MARKER not in str(hook.get('command', ''))]
         if remaining:
             kept.append({**entry, 'hooks': remaining})
         elif not _is_ours(entry):
@@ -87,8 +87,8 @@ def uninstall(project_dir: str) -> bool:
 
 def _is_ours(entry: object) -> bool:
     return isinstance(entry, dict) and any(
-        _MARKER in str(h.get('command', ''))
-        for h in entry.get('hooks', []) if isinstance(h, dict))
+        _MARKER in str(hook.get('command', ''))
+        for hook in entry.get('hooks', []) if isinstance(hook, dict))
 
 
 def _load(path: str) -> dict:

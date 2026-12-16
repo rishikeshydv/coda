@@ -8,18 +8,23 @@ failure ends as exit 0 with the traceback in the session log.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import hashlib
-import importlib.util
 import json
 import time
 
 from coda import config as config_module
+from coda import engine as engine_module
+from coda import extract as extract_module
+from coda import model
 from coda import paths
 from coda import report as report_module
 from coda import safety
-from coda.model import CheckContext, PunchlistItem
+from coda import session
+from coda.adapters import claude_code
 from coda.plan import resolver
-from coda.session import SessionStore
+
+_MAX_HISTORY = 20
 
 
 class Outcome:
@@ -38,37 +43,83 @@ class Deps:
     """The pipeline's stages, replaceable in tests.
 
     Attributes:
-      resolve: (event, previous_binding) -> coda.plan.resolver.Resolution.
-      extract: (resolution) -> list of PunchlistItem.
-      engine: (items, CheckContext) -> list of Verdict.
+      resolve: (event, previous_binding) -> resolver.Resolution.
+      extract: (resolution) -> list of model.PunchlistItem.
+      engine: (items, model.CheckContext) -> list of model.Verdict.
       monotonic: Clock used to time checks.
     """
 
-    def __init__(self, resolve=None, extract=None, engine=None,
-                 monotonic=time.monotonic):
+    def __init__(
+        self,
+        resolve: Callable[[claude_code.StopEvent, dict | None],
+                          resolver.Resolution] | None = None,
+        extract: Callable[[resolver.Resolution],
+                          list[model.PunchlistItem]] | None = None,
+        engine: Callable[[list[model.PunchlistItem], model.CheckContext],
+                         list[model.Verdict]] | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
+    ):
         self.resolve = resolve or resolver.resolve
-        self.extract = extract or _default_extract
-        self.engine = engine or _default_engine
+        self.extract = extract or extract_module.punchlist_for
+        self.engine = engine or engine_module.run_checks
         self.monotonic = monotonic
 
 
-def run(event, deps: Deps | None = None) -> Outcome:
-    """Handles one completion-claim stop. Never raises."""
+class _Round:
+    """Everything one checked claim produced, ready to record and act on.
+
+    Attributes:
+      items: The punchlist that was checked.
+      key: Cache key of the plan and tickets the items came from.
+      plan: The bound plan file, or None when only tickets were used.
+      verdicts: One verdict per item.
+      report: The verdicts sorted into blockers, warnings and changes.
+      elapsed: Seconds the checks took.
+      releasing: True if Coda is giving up on this claim (never in shadow).
+      shadow: True if Coda is only recording what it would have done.
+    """
+
+    __slots__ = ('items', 'key', 'plan', 'verdicts', 'report', 'elapsed',
+                 'releasing', 'shadow')
+
+    def __init__(self, items, key, plan, verdicts, report, elapsed,
+                 releasing, shadow):
+        self.items = items
+        self.key = key
+        self.plan = plan
+        self.verdicts = verdicts
+        self.report = report
+        self.elapsed = elapsed
+        self.releasing = releasing
+        self.shadow = shadow
+
+
+def run(event: claude_code.StopEvent, deps: Deps | None = None) -> Outcome:
+    """Handles one completion-claim stop.
+
+    Args:
+      event: The validated Stop event that carries the claim.
+      deps: Replacement pipeline stages, for tests. The real ones if omitted.
+
+    Returns:
+      What the hook should print and exit with. Never raises: any failure is
+      logged to the session log and becomes an empty, exit-0 outcome.
+    """
     try:
         return _run(event, deps or Deps())
     except Exception:  # pylint: disable=broad-except
+        # Isolation boundary: Coda's own bugs must not reach the host.
         safety.log_error(event.session_id, 'pipeline')
         return Outcome()
 
 
-def _run(event, deps: Deps) -> Outcome:
+def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
     config = config_module.load(event.cwd)
-    store = SessionStore(paths.coda_home())
-    session_id = event.session_id
+    store = session.SessionStore(paths.coda_home())
     # Shadow mode checks everything and records what it would have done, but
     # says nothing, blocks nothing and leaves every counter alone.
     shadow = config.mode == 'shadow'
-    record = store.load(session_id)
+    record = store.load(event.session_id)
     if record['released'] and not shadow:
         return Outcome()
 
@@ -80,13 +131,13 @@ def _run(event, deps: Deps) -> Outcome:
     budget = config.effective_budget(items)
     remaining = budget if shadow else budget - record['spent_seconds']
     if not shadow and remaining <= 0 and record['last_unmet']:
-        return _release(store, session_id, record['last_unmet'], config,
+        return _release(store, event.session_id, record['last_unmet'],
                         budget_hit=True)
 
     start = deps.monotonic()
-    context = CheckContext(
-        root=event.cwd, config=config,
-        deadline=start + min(max(remaining, 0.0), config_module.MAX_RUN_SECONDS))
+    deadline = start + min(max(remaining, 0.0), config_module.MAX_RUN_SECONDS)
+    context = model.CheckContext(root=event.cwd, config=config,
+                                 deadline=deadline)
     verdicts = deps.engine(items, context)
     elapsed = deps.monotonic() - start
 
@@ -95,52 +146,62 @@ def _run(event, deps: Deps) -> Outcome:
     out_of_rounds = record['rounds'] >= config.max_rounds
     releasing = (bool(report.blockers) and (budget_hit or out_of_rounds)
                  and not shadow)
-    decision = {'emit_release': False}
-
-    def persist(rec: dict) -> None:
-        plan = resolution.plan
-        if plan and (not rec['plan'] or rec['plan']['path'] != plan.path):
-            rec['plan'] = {'path': plan.path, 'sha256': plan.sha256,
-                           'approved_at': plan.mtime, 'binding': plan.binding}
-        rec['cwd'] = event.cwd
-        rec['history'].append(_history_entry(
-            plan, items, verdicts, report, elapsed, releasing, shadow))
-        del rec['history'][:-_MAX_HISTORY]
-        rec['punchlist_key'] = key
-        rec['punchlist'] = [item.to_dict() for item in items]
-        if shadow:
-            return  # No rounds, no time spent, no release: nothing changes.
-        rec['last_verdicts'] = report.snapshot
-        rec['last_unmet'] = report.unmet_texts()
-        rec['spent_seconds'] += elapsed
-        if not report.blockers:
-            return
-        if releasing:
-            rec['released'] = True
-            if not rec['release_message_emitted']:
-                rec['release_message_emitted'] = True
-                decision['emit_release'] = True
-        else:
-            rec['rounds'] += 1
-
-    store.update(session_id, persist)
+    checked = _Round(items, key, resolution.plan, verdicts, report, elapsed,
+                     releasing, shadow)
+    emit_release = _record_round(store, event, checked)
 
     if shadow or not report.blockers:
         return Outcome()
     if releasing:
-        if decision['emit_release']:
-            line = report_module.release_line(
-                report.unmet_texts(), record['rounds'], budget_hit)
-            return Outcome(stdout=json.dumps({'systemMessage': line}))
-        return Outcome()
+        if not emit_release:
+            return Outcome()
+        line = report_module.release_line(
+            report.unmet_texts(), record['rounds'], budget_hit)
+        return Outcome(stdout=json.dumps({'systemMessage': line}))
     return _block(report, config)
 
 
-_MAX_HISTORY = 20
+def _record_round(store: session.SessionStore,
+                  event: claude_code.StopEvent, checked: _Round) -> bool:
+    """Writes the audit entry and, outside shadow mode, the counters.
+
+    Returns:
+      True if this call is the one that should show the release line (it is
+      shown exactly once per session).
+    """
+    emit_release = False
+
+    def update(rec: dict) -> None:
+        nonlocal emit_release
+        plan = checked.plan
+        if plan and (not rec['plan'] or rec['plan']['path'] != plan.path):
+            rec['plan'] = {'path': plan.path, 'sha256': plan.sha256,
+                           'approved_at': plan.mtime, 'binding': plan.binding}
+        rec['cwd'] = event.cwd
+        rec['history'].append(_history_entry(checked))
+        del rec['history'][:-_MAX_HISTORY]
+        rec['punchlist_key'] = checked.key
+        rec['punchlist'] = [item.to_dict() for item in checked.items]
+        if checked.shadow:
+            return  # No rounds, no time spent, no release: nothing changes.
+        rec['last_verdicts'] = checked.report.snapshot
+        rec['last_unmet'] = checked.report.unmet_texts()
+        rec['spent_seconds'] += checked.elapsed
+        if not checked.report.blockers:
+            return
+        if not checked.releasing:
+            rec['rounds'] += 1
+            return
+        rec['released'] = True
+        if not rec['release_message_emitted']:
+            rec['release_message_emitted'] = True
+            emit_release = True
+
+    store.update(event.session_id, update)
+    return emit_release
 
 
-def _history_entry(plan, items, verdicts, report, elapsed, releasing,
-                   shadow=False) -> dict:
+def _history_entry(checked: _Round) -> dict:
     """One audit line: what was checked, what was found, what Coda did.
 
     In shadow mode Coda did nothing, so the outcome says what it *would* have
@@ -148,22 +209,24 @@ def _history_entry(plan, items, verdicts, report, elapsed, releasing,
     only exists because an agent keeps answering blocks, and in shadow mode
     it never sees one.
     """
+    report = checked.report
     counts = {}
-    for verdict in verdicts:
+    for verdict in checked.verdicts:
         counts[verdict.status] = counts.get(verdict.status, 0) + 1
-    if shadow:
+    if checked.shadow:
         outcome = 'shadow-block' if report.blockers else 'silent'
+    elif not report.blockers:
+        outcome = 'silent'
     else:
-        outcome = ('release' if releasing and report.blockers
-                   else 'block' if report.blockers else 'silent')
+        outcome = 'release' if checked.releasing else 'block'
     return {
         'at': time.time(),
-        'mode': 'shadow' if shadow else 'enforce',
-        'binding': plan.binding if plan else 'tickets',
-        'items': len(items),
+        'mode': 'shadow' if checked.shadow else 'enforce',
+        'binding': checked.plan.binding if checked.plan else 'tickets',
+        'items': len(checked.items),
         'counts': counts,
         'warnings': len(report.warnings),
-        'seconds': round(elapsed, 2),
+        'seconds': round(checked.elapsed, 2),
         'outcome': outcome,
         'blockers': [{'id': item.id, 'text': item.text[:120],
                       'observed': verdict.observed[:240]}
@@ -171,7 +234,8 @@ def _history_entry(plan, items, verdicts, report, elapsed, releasing,
     }
 
 
-def _block(report, config) -> Outcome:
+def _block(report: report_module.Report,
+           config: config_module.Config) -> Outcome:
     agent_text = report.agent_text()
     if config.block_mode == 'exit2':
         return Outcome(stderr=agent_text, exit_code=2)
@@ -180,24 +244,27 @@ def _block(report, config) -> Outcome:
         'systemMessage': report.person_line()}))
 
 
-def _release(store, session_id, unmet_texts, config, budget_hit) -> Outcome:
-    state = {'emit': False}
+def _release(store: session.SessionStore, session_id: str,
+             unmet_texts: list[str], budget_hit: bool) -> Outcome:
+    emit = False
 
     def mark(rec: dict) -> None:
+        nonlocal emit
         rec['released'] = True
         if not rec['release_message_emitted']:
             rec['release_message_emitted'] = True
-            state['emit'] = True
+            emit = True
 
     record = store.update(session_id, mark)
-    if not state['emit']:
+    if not emit:
         return Outcome()
     line = report_module.release_line(unmet_texts, record['rounds'],
                                       budget_hit)
     return Outcome(stdout=json.dumps({'systemMessage': line}))
 
 
-def _punchlist(record: dict, resolution, deps: Deps):
+def _punchlist(record: dict, resolution: resolver.Resolution,
+               deps: Deps) -> tuple[list[model.PunchlistItem], str]:
     """Returns (items, cache_key), extracting only if the sources changed."""
     digest = hashlib.sha256()
     if resolution.plan:
@@ -206,19 +273,7 @@ def _punchlist(record: dict, resolution, deps: Deps):
         digest.update(hashlib.sha256(ticket.text.encode()).digest())
     key = digest.hexdigest()
     if record['punchlist_key'] == key and record['punchlist']:
-        return [PunchlistItem.from_dict(d) for d in record['punchlist']], key
+        cached = [model.PunchlistItem.from_dict(entry)
+                  for entry in record['punchlist']]
+        return cached, key
     return deps.extract(resolution), key
-
-
-def _default_extract(resolution) -> list:
-    if importlib.util.find_spec('coda.extract') is None:
-        return []
-    from coda import extract
-    return extract.punchlist_for(resolution)
-
-
-def _default_engine(items, context) -> list:
-    if importlib.util.find_spec('coda.engine') is None:
-        return []
-    from coda import engine
-    return engine.run_checks(items, context)

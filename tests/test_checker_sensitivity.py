@@ -9,8 +9,8 @@ import pytest
 
 from coda import config as config_module
 from coda import diff
+from coda import model
 from coda.checkers import sensitivity
-from coda.model import Check, CheckContext, PunchlistItem
 
 CLAMP = ('def clamp(x, lo, hi):\n'
          '    if x < lo:\n'
@@ -44,12 +44,12 @@ def _context(root, enabled=True, **settings):
     lines = len(CLAMP.splitlines())
     changes = diff.ChangeSet({'mathutil.py': diff.FileChange(
         'mathutil.py', added_lines=set(range(1, lines + 1)))})
-    return CheckContext(root=str(root), config=config, changes=changes)
+    return model.CheckContext(root=str(root), config=config, changes=changes)
 
 
 def _run(root, context=None, name='clamp'):
-    item = PunchlistItem('p1', 'Fix `clamp()`', 'p.md:1')
-    return sensitivity.check(Check('sensitivity', {'name': name}), item,
+    item = model.PunchlistItem('p1', 'Fix `clamp()`', 'p.md:1')
+    return sensitivity.check(model.Check('sensitivity', {'name': name}), item,
                              context or _context(root))
 
 

@@ -8,6 +8,7 @@ file are serialized with a file lock and written atomically.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 import contextlib
 import hashlib
 import json
@@ -55,13 +56,15 @@ class SessionStore:
         return os.path.join(self._dir, f'{safe}-{digest}.json')
 
     def log_path(self, session_id: str) -> str:
+        """Returns the error-log file that sits beside the session record."""
         return self.path(session_id)[:-len('.json')] + '.log'
 
     def load(self, session_id: str) -> dict:
         """Returns the record, or a fresh one if missing or unreadable."""
         return self._read(self.path(session_id), session_id)
 
-    def update(self, session_id: str, mutate) -> dict:
+    def update(self, session_id: str,
+               mutate: Callable[[dict], None]) -> dict:
         """Applies `mutate(record)` to the record under a lock and saves it.
 
         Args:
@@ -77,7 +80,7 @@ class SessionStore:
             record = self._read(path, session_id)
             mutate(record)
             record['updated_at'] = time.time()
-            self._write(path, record)
+            _write_record(path, record)
         return record
 
     def _read(self, path: str, session_id: str) -> dict:
@@ -91,18 +94,19 @@ class SessionStore:
             return new_record(session_id)
         return {**new_record(session_id), **record}
 
-    @staticmethod
-    def _write(path: str, record: dict) -> None:
-        temp = f'{path}.{os.getpid()}.tmp'
-        with open(temp, 'w', encoding='utf-8') as record_file:
-            json.dump(record, record_file)
-            record_file.flush()
-            os.fsync(record_file.fileno())
-        os.replace(temp, path)
+
+def _write_record(path: str, record: dict) -> None:
+    """Writes `record` to `path` atomically (temp file, fsync, rename)."""
+    temp = f'{path}.{os.getpid()}.tmp'
+    with open(temp, 'w', encoding='utf-8') as record_file:
+        json.dump(record, record_file)
+        record_file.flush()
+        os.fsync(record_file.fileno())
+    os.replace(temp, path)
 
 
 @contextlib.contextmanager
-def _locked(lock_path: str):
+def _locked(lock_path: str) -> Iterator[None]:
     """Holds an exclusive advisory lock on `lock_path` for the block."""
     if fcntl is None:
         yield

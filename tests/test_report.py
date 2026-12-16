@@ -1,15 +1,15 @@
 """Tests for the reporter."""
 
+from coda import model
 from coda import report
-from coda.model import PunchlistItem, Verdict
 
 
 def _item(item_id, text='do the thing', confidence='explicit'):
-    return PunchlistItem(item_id, text, f'plan.md:{item_id[1:]}', confidence)
+    return model.PunchlistItem(item_id, text, f'plan.md:{item_id[1:]}', confidence)
 
 
 def _verdict(item_id, status, observed='seen'):
-    return Verdict(item_id, status, observed)
+    return model.Verdict(item_id, status, observed)
 
 
 def _report(statuses, previous=None, confidences=None):

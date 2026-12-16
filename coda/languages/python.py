@@ -7,7 +7,7 @@ import os
 import re
 
 from coda import langs
-from coda.languages import Decl
+from coda import languages
 
 NAME = 'python'
 EXTENSIONS = ('.py',)
@@ -48,7 +48,7 @@ def declarations(text: str, relative: str = '') -> list:
         kind = ('class' if is_class else 'function' if is_function
                 else 'variable')
         is_test = is_function and name.startswith('test_')
-        decls.append(Decl(
+        decls.append(languages.Decl(
             name, qualified, kind, not name.startswith('_'), node.lineno,
             getattr(node, 'end_lineno', node.lineno), is_test,
             is_test and _is_skipped(node)))
@@ -70,7 +70,7 @@ def uses(text: str) -> dict:
     return found
 
 
-def is_public_api(root: str, relative: str, decl: Decl) -> bool:
+def is_public_api(root: str, relative: str, decl: languages.Decl) -> bool:
     """True if `decl.name` is listed in `__all__` of its module or package."""
     directory = os.path.dirname(relative)
     candidates = [relative]

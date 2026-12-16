@@ -178,8 +178,8 @@ def declarations(source: str) -> list:
                     pending_class = name
         elif value == 'export' and nxt and nxt[1] == '{':
             exported_names |= _export_list(tokens, index + 1)
-        elif value == 'default' and index and tokens[index - 1][1] == 'export' \
-                and nxt and nxt[0] == 'ident':
+        elif (value == 'default' and index and tokens[index - 1][1] == 'export'
+              and nxt and nxt[0] == 'ident'):
             exported_names.add(nxt[1])
         elif (class_stack and class_stack[-1][1] == depth and nxt
               and nxt[1] in ('(', '=', ':') and value not in _NOT_METHODS

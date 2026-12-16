@@ -24,7 +24,7 @@ import os
 import re
 
 from coda import langs
-from coda.languages import Decl, match_closing
+from coda import languages
 
 NAME = 'rust'
 EXTENSIONS = ('.rs',)
@@ -160,7 +160,7 @@ def declarations(text: str, relative: str = '') -> list:
         if (structs and structs[-1][1] == depth
                 and index + 2 < count and tokens[index + 1][1] == ':'
                 and tokens[index + 2][1] != ':'):
-            decls.append(Decl(
+            decls.append(languages.Decl(
                 value, f'{structs[-1][0]}.{value}', 'field',
                 tokens[index - 1][1] == 'pub', line))
         elif value == 'impl':
@@ -207,12 +207,11 @@ def _reexports(tokens: list, index: int) -> list:
         kind, value, line = tokens[position]
         following = tokens[position + 1][1] if position + 1 < count else ''
         if kind == 'ident' and value not in ('crate', 'self', 'super', 'as'):
-            alias_next = following == 'as'
-            path_continues = following == ':'
-            if tokens[position - 1][1] == 'as':
-                names.append(Decl(value, None, 'reexport', exported, line))
-            elif not alias_next and not path_continues:
-                names.append(Decl(value, None, 'reexport', exported, line))
+            is_alias = tokens[position - 1][1] == 'as'
+            is_leaf = following not in ('as', ':')
+            if is_alias or is_leaf:
+                names.append(languages.Decl(value, None, 'reexport',
+                                            exported, line))
         position += 1
     return names
 
@@ -230,7 +229,7 @@ def _enum_variants(tokens: list, enum_decl, keyword_index: int) -> list:
          if tokens[i][1] == '{'), None)
     if open_index is None:
         return []
-    close = match_closing(tokens, open_index, '{', '}')
+    close = languages.match_closing(tokens, open_index, '{', '}')
     variants, nesting, expecting = [], 0, True
     position = open_index + 1
     while position < close:
@@ -245,8 +244,9 @@ def _enum_variants(tokens: list, enum_decl, keyword_index: int) -> list:
         elif kind == 'punct' and value == ',' and nesting == 0:
             expecting = True
         elif kind == 'ident' and nesting == 0 and expecting:
-            variants.append(Decl(value, f'{enum_decl.name}.{value}',
-                                 'variant', enum_decl.exported, line))
+            variants.append(languages.Decl(
+                value, f'{enum_decl.name}.{value}', 'variant',
+                enum_decl.exported, line))
             expecting = False
         position += 1
     return variants
@@ -257,7 +257,7 @@ def _skip_attribute(tokens: list, index: int) -> int:
     if position < len(tokens) and tokens[position][1] == '!':
         position += 1
     if position < len(tokens) and tokens[position][1] == '[':
-        return match_closing(tokens, position, '[', ']') + 1
+        return languages.match_closing(tokens, position, '[', ']') + 1
     return index + 1
 
 
@@ -269,7 +269,7 @@ def _attribute(tokens: list, index: int, attrs: list) -> int:
         position += 1
     if position >= len(tokens) or tokens[position][1] != '[':
         return index + 1
-    close = match_closing(tokens, position, '[', ']')
+    close = languages.match_closing(tokens, position, '[', ']')
     if not inner:
         attrs.append(' '.join(t[1] for t in tokens[position + 1:close]
                               if t[0] == 'ident'))
@@ -330,8 +330,8 @@ def _item(tokens, index, keyword, attrs, owners, depth):
     is_test = keyword == 'fn' and any(
         attr.split()[-1:] == ['test'] and 'cfg' not in attr.split()
         for attr in attrs)
-    return Decl(name, qualified, kind, exported, line, end_line, is_test,
-                is_test and 'ignore' in words)
+    return languages.Decl(name, qualified, kind, exported, line, end_line,
+                          is_test, is_test and 'ignore' in words)
 
 
 def _fn_end(tokens: list, start: int):
@@ -348,7 +348,8 @@ def _fn_end(tokens: list, start: int):
         elif value == ';' and parens == 0:
             return None
         elif value == '{' and parens == 0:
-            return tokens[match_closing(tokens, position, '{', '}')][2]
+            close = languages.match_closing(tokens, position, '{', '}')
+            return tokens[close][2]
     return None
 
 
@@ -372,7 +373,7 @@ def uses(text: str) -> dict:
     return found
 
 
-def is_public_api(root: str, relative: str, decl: Decl) -> bool:
+def is_public_api(root: str, relative: str, decl: languages.Decl) -> bool:
     """True for a `pub` item in, or `pub use`d by, the crate's lib.rs."""
     if not decl.exported:
         return False
@@ -400,8 +401,10 @@ def _pub_use_names(text: str) -> set:
     tokens = tokenize(text)
     names = set()
     for index, (kind, value, _) in enumerate(tokens):
-        if kind == 'ident' and value == 'pub' and index + 1 < len(tokens) \
-                and tokens[index + 1][1] == 'use':
+        is_pub_use = (kind == 'ident' and value == 'pub'
+                      and index + 1 < len(tokens)
+                      and tokens[index + 1][1] == 'use')
+        if is_pub_use:
             position = index + 2
             while position < len(tokens) and tokens[position][1] != ';':
                 if tokens[position][0] == 'ident':

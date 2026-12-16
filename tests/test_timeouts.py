@@ -11,19 +11,22 @@ import types
 
 import pytest
 
-from coda import checkers, cli, engine, pipeline
+from coda import checkers
+from coda import cli
 from coda import config as config_module
+from coda import engine
+from coda import model
+from coda import pipeline
 from coda.checkers import execution
-from coda.model import Check, CheckContext, PunchlistItem, Verdict
-from conftest import fake_plan, make_items
+from tests import helpers
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def _item(*commands):
-    return PunchlistItem(
+    return model.PunchlistItem(
         'p1', ' and '.join(f'Run `{c}`' for c in commands), 'p.md:1',
-        'explicit', [Check('execution', {'command': c}) for c in commands])
+        'explicit', [model.Check('execution', {'command': c}) for c in commands])
 
 
 # --- which tool is it -------------------------------------------------------
@@ -69,11 +72,11 @@ def test_an_explicit_per_tool_limit_wins_even_when_lower():
 
 def test_limits_by_kind_of_check():
     config = config_module.Config()
-    cargo = Check('execution', {'command': 'cargo test'})
+    cargo = model.Check('execution', {'command': 'cargo test'})
     assert config.timeout_for_check(cargo) == 600
-    assert config.timeout_for_check(Check('artifact', {})) == 30
-    assert config.timeout_for_check(Check('reachability', {})) == 30
-    assert config.timeout_for_check(Check('sensitivity', {})) == 65
+    assert config.timeout_for_check(model.Check('artifact', {})) == 30
+    assert config.timeout_for_check(model.Check('reachability', {})) == 30
+    assert config.timeout_for_check(model.Check('sensitivity', {})) == 65
 
 
 def test_settings_file_and_bad_values(tmp_path):
@@ -89,7 +92,7 @@ def test_settings_file_and_bad_values(tmp_path):
 def test_default_budget_is_120_for_fast_work():
     config = config_module.Config()
     assert config.effective_budget([]) == 120
-    assert config.effective_budget(make_items('x')) == 120
+    assert config.effective_budget(helpers.make_items('x')) == 120
 
 
 def test_budget_scales_with_the_slowest_tool_the_plan_names():
@@ -131,35 +134,33 @@ def test_engine_gives_each_tool_its_own_limit(monkeypatch):
     config.timeouts = {'cargo': 5}  # ... but cargo is allowed to be slow.
     items = [_item('cargo test'), _item('ls')]
     items[1].id = 'p2'
-    verdicts = engine.run_checks(items, CheckContext(root='.', config=config))
+    verdicts = engine.run_checks(items, model.CheckContext(root='.', config=config))
     assert verdicts[0].status == 'met'
     assert verdicts[1].status == 'error' and 'timed out' in verdicts[1].observed
 
 
 def test_a_slow_cargo_round_is_not_released_for_exceeding_the_default_budget(
         coda_env, event, monkeypatch):
-    from conftest import always_unmet, make_deps, parse_stdout
     clock = iter(range(0, 10_000, 200))   # Each call is 200 s later.
     items = [_item('cargo test')]
 
     def slow_engine(items_, context):
-        return [Verdict('p1', 'unmet', 'exit=101', 'execution')]
+        return [model.Verdict('p1', 'unmet', 'exit=101', 'execution')]
 
-    deps = make_deps(items, slow_engine)
+    deps = helpers.make_deps(items, slow_engine)
     deps.monotonic = lambda: next(clock)
     outcome = pipeline.run(event, deps)
-    assert parse_stdout(outcome)['decision'] == 'block'   # Not released.
+    assert helpers.parse_stdout(outcome)['decision'] == 'block'   # Not released.
 
 
 def test_the_same_slow_round_with_a_fast_tool_is_released(
         coda_env, event):
-    from conftest import make_deps, parse_stdout
     clock = iter(range(0, 10_000, 200))
     items = [_item('python scripts/check.py')]
-    deps = make_deps(items, lambda i, c: [
-        Verdict('p1', 'unmet', 'exit=1', 'execution')])
+    deps = helpers.make_deps(items, lambda i, c: [
+        model.Verdict('p1', 'unmet', 'exit=1', 'execution')])
     deps.monotonic = lambda: next(clock)
-    released = parse_stdout(pipeline.run(event, deps))
+    released = helpers.parse_stdout(pipeline.run(event, deps))
     assert 'decision' not in released
     assert 'time budget' in released['systemMessage']
 
@@ -182,8 +183,8 @@ def test_doctor_reports_languages_and_limits(tmp_path, capsys, monkeypatch):
 def _run_command(root, command, config=None):
     config = config or config_module.Config()
     item = _item(command)
-    return execution.check(Check('execution', {'command': command}), item,
-                           CheckContext(root=str(root), config=config))
+    return execution.check(model.Check('execution', {'command': command}), item,
+                           model.CheckContext(root=str(root), config=config))
 
 
 @pytest.mark.skipif(shutil.which('cargo') is None, reason='cargo not installed')

@@ -5,8 +5,8 @@ import time
 import pytest
 
 from coda import config as config_module
+from coda import model
 from coda.checkers import reachability
-from coda.model import Check, CheckContext, PunchlistItem
 
 
 def _write(root, relative, text):
@@ -17,9 +17,9 @@ def _write(root, relative, text):
 
 def _run(root, config=None, **params):
     config = config or config_module.Config()
-    item = PunchlistItem('p1', 'x', 'p.md:1')
-    context = CheckContext(root=str(root), config=config)
-    return reachability.check(Check('reachability', params), item, context)
+    item = model.PunchlistItem('p1', 'x', 'p.md:1')
+    context = model.CheckContext(root=str(root), config=config)
+    return reachability.check(model.Check('reachability', params), item, context)
 
 
 def test_caller_in_another_module_counts(tmp_path):

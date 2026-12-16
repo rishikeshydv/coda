@@ -6,21 +6,23 @@ import threading
 import time
 import types
 
-from coda import checkers, config as config_module, engine
-from coda.model import Check, CheckContext, PunchlistItem
+from coda import checkers
+from coda import config as config_module
+from coda import engine
+from coda import model
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _item(item_id, *kinds, confidence='explicit'):
-    return PunchlistItem(item_id, f'text {item_id}', f'p.md:{item_id}',
-                         confidence, [Check(k, {}) for k in kinds])
+    return model.PunchlistItem(item_id, f'text {item_id}', f'p.md:{item_id}',
+                         confidence, [model.Check(k, {}) for k in kinds])
 
 
 def _ctx(deadline=None, check_timeout=30.0):
     config = config_module.Config()
     config.check_timeout = check_timeout
-    return CheckContext(root='.', config=config, deadline=deadline)
+    return model.CheckContext(root='.', config=config, deadline=deadline)
 
 
 def _stub(monkeypatch, **behaviours):
@@ -31,7 +33,7 @@ def _stub(monkeypatch, **behaviours):
 
 
 def test_item_without_checks_is_uncheckable():
-    item = PunchlistItem('p1', 'x', 'p.md:1', uncheckable_reason='vague')
+    item = model.PunchlistItem('p1', 'x', 'p.md:1', uncheckable_reason='vague')
     [verdict] = engine.run_checks([item], _ctx())
     assert (verdict.status, verdict.observed) == ('uncheckable', 'vague')
 
@@ -119,9 +121,9 @@ def test_unmet_beats_met_and_uncheckable_does_not_dilute_met(monkeypatch):
 
 
 def _advisory_item(item_id='p1'):
-    return PunchlistItem(item_id, f'text {item_id}', 'p.md:1', 'explicit', [
-        Check('artifact', {}),
-        Check('reachability', {'advisory': True})])
+    return model.PunchlistItem(item_id, f'text {item_id}', 'p.md:1', 'explicit', [
+        model.Check('artifact', {}),
+        model.Check('reachability', {'advisory': True})])
 
 
 def test_an_advisory_finding_never_makes_an_item_unmet(monkeypatch):

@@ -10,7 +10,8 @@ import time
 
 import pytest
 
-from coda import cli, replay
+from coda import cli
+from coda import replay
 from coda.adapters import claude_code
 
 _NOW = 1_800_000_000.0
