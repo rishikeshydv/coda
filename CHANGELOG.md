@@ -22,6 +22,10 @@ hand.
 
 ### Fixed
 
+- `python` and `python3` commands in a plan get a 120 s limit (they were 30 s),
+  so `python3 scripts/verify.py` is no longer reported undecided.
+- The gaming-corpus `lib/` fixtures were hidden by the `.gitignore` rule
+  `lib/`, so a fresh clone failed two tests. They are now tracked.
 - Plan sections titled "Do not", "Must not" or "Needs a person" are no longer
   read as work to do.
 

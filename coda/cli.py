@@ -264,6 +264,10 @@ def _run(args: argparse.Namespace) -> int:
     if not os.path.isfile(args.task):
         print(f'coda: no such task file: {args.task}', file=sys.stderr)
         return 1
+    problem = runner.unwritable_reason(cwd)
+    if problem:
+        print(f'coda: {problem}', file=sys.stderr)
+        return 1
     if args.agent_cmd:
         template = shlex.split(args.agent_cmd)
 
@@ -274,7 +278,8 @@ def _run(args: argparse.Namespace) -> int:
             return runner.claude_command(prompt, args.budget_usd)
     if args.dry_run:
         print(' '.join(shlex.quote(part) for part in make_command(
-            runner.build_prompt(runner.display_path(args.task, cwd), []))))
+            runner.build_prompt(runner.display_path(args.task, cwd), cwd,
+                                []))))
         return 0
     result = runner.run_task(
         args.task, cwd, make_command, max_attempts=args.max_attempts,

@@ -107,7 +107,7 @@ the tool the plan's command starts with, not one global number:
 | `cargo`, `rustc`, `mvn`, `gradle` | 600 s |
 | `go`, `make`, `tox`, `nox`, `golangci-lint` | 300 s |
 | `npm`, `pnpm`, `yarn`, `tsc`, `jest`, `vitest` | 180 s |
-| `pytest`, `mypy`, `uv`, `poetry` | 120 s |
+| `pytest`, `mypy`, `uv`, `poetry`, `python`/`python3` (scripts) | 120 s |
 | everything else | 30 s |
 
 These are ceilings, not expectations: a fast run still finishes fast. The
@@ -227,6 +227,7 @@ real history:
 | [docs/DEMO.md](docs/DEMO.md) | A full round trip, step by step |
 | [docs/adr/](docs/adr/) | Decisions that would surprise a newcomer, and why |
 | [docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md) | Real-project runs and every false alarm |
+| [docs/dogfood/coda-run.md](docs/dogfood/coda-run.md) | The first real `coda run`, and what it found |
 | [AUDIT.md](AUDIT.md) | Results against the gaming corpus |
 | [docs/MILESTONES.md](docs/MILESTONES.md) | The original build plan |
 | [AGENTS.md](AGENTS.md) and [tasks/](tasks/README.md) | Pointing a coding agent at a task so it can finish it without help |

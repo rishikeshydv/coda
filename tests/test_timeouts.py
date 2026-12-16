@@ -156,7 +156,7 @@ def test_a_slow_cargo_round_is_not_released_for_exceeding_the_default_budget(
 def test_the_same_slow_round_with_a_fast_tool_is_released(
         coda_env, event):
     clock = iter(range(0, 10_000, 200))
-    items = [_item('python scripts/check.py')]
+    items = [_item('bash check.sh')]
     deps = helpers.make_deps(items, lambda i, c: [
         model.Verdict('p1', 'unmet', 'exit=1', 'execution')])
     deps.monotonic = lambda: next(clock)
@@ -241,3 +241,10 @@ def test_dangerous_toolchain_subcommands_are_still_refused():
                     'cargo fmt --check', 'go vet ./...', 'go build ./...',
                     'gofmt -l .', 'npm test', 'tsc --noEmit'):
         assert execution.blocked_reason(command) is None, command
+
+
+def test_a_plain_python_script_gets_the_test_runner_limit():
+    # `python scripts/verify.py` runs a whole test suite; 30 s was too short
+    # and made the check undecided in a real `coda run`.
+    assert config_module.Config().timeout_for_command(
+        'python3 scripts/verify.py') == 120

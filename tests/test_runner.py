@@ -180,3 +180,25 @@ def test_cli_exit_codes_follow_the_outcome(repo):
     code = cli.main(['run', str(repo / 'task.md'), '--cwd', str(repo),
                      '--agent-cmd', 'true', '--max-attempts', '1'])
     assert code == 1
+
+
+def test_every_prompt_confines_the_agent_to_its_directory(repo):
+    agent = FakeAgent(repo, [[], ['alpha.md', 'beta.md']])
+    _run(repo, agent)
+    for prompt in agent.prompts:
+        assert f'Work only inside {repo}' in prompt
+        assert 'Do not do the work in any other directory' in prompt
+
+
+def test_a_directory_inside_claudes_config_folder_is_refused(coda_env, capsys):
+    work = coda_env / 'claude' / 'jobs' / 'copy'
+    work.mkdir(parents=True)
+    (work / 'task.md').write_text(_TASK)
+    code = cli.main(['run', str(work / 'task.md'), '--cwd', str(work)])
+    assert code == 1
+    assert 'where Claude Code blocks writes' in capsys.readouterr().err
+
+
+def test_a_normal_directory_is_accepted(repo):
+    assert runner.unwritable_reason(str(repo)) is None
+    assert 'not a directory' in runner.unwritable_reason(str(repo / 'nope'))

@@ -25,6 +25,7 @@ DEFAULT_TOOL_TIMEOUTS = {
     'jest': 180, 'vitest': 180, 'deno': 180, 'bun': 120, 'node': 120,
     'make': 300, 'tox': 300, 'nox': 300, 'mvn': 600, 'gradle': 600,
     'pytest': 120, 'mypy': 120, 'ruff': 60, 'uv': 120, 'poetry': 120,
+    'python': 120, 'python3': 120,
 }
 # A hook invocation never runs longer than this, whatever the budget says;
 # hooks/hooks.json gives the host a timeout just above it.

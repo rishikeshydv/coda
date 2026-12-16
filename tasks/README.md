@@ -19,7 +19,11 @@ argument. `--dry-run` prints the command and starts nothing.
 
 **Safety:** the agent runs headless, with edits and shell commands allowed
 without prompting, because nobody is there to answer. Point `--cwd` at a
-scratch copy or a branch. Use `--budget-usd` to cap spend per attempt (Claude
+scratch copy or a branch, and not under `~/.claude/`: Claude Code blocks
+writes there, and an agent that cannot write to its directory may go and work
+in another one (this happened in the first real run; see
+[docs/dogfood/coda-run.md](../docs/dogfood/coda-run.md)). Nothing stops an
+agent leaving `--cwd` except the prompt asking it not to. Use `--budget-usd` to cap spend per attempt (Claude
 Code only). Each attempt's output is saved under `$CODA_HOME/runs/`.
 
 By hand, the same thing is: start any coding agent in this repository and give it:

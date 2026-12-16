@@ -15,6 +15,7 @@ from coda.checkers import execution
 def _run(root, command, text=None, timeout=30.0):
     config = config_module.Config()
     config.check_timeout = timeout
+    config.timeouts = {'python': timeout}  # Explicit limits beat the profile.
     item = model.PunchlistItem('p1', text if text is not None else f'Run `{command}`',
                          'p.md:1')
     return execution.check(model.Check('execution', {'command': command}), item,

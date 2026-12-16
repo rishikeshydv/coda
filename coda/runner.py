@@ -139,12 +139,14 @@ def custom_command(template: list[str], prompt: str) -> list[str]:
     return [*template, prompt]
 
 
-def build_prompt(task_path: str, unmet: list[tuple[model.PunchlistItem,
-                                                  model.Verdict]]) -> str:
+def build_prompt(task_path: str, cwd: str,
+                 unmet: list[tuple[model.PunchlistItem,
+                                   model.Verdict]]) -> str:
     """Writes the instruction for one attempt.
 
     Args:
       task_path: Path of the task file, as the agent should open it.
+      cwd: The directory the agent must confine its work to.
       unmet: Items still not done after the previous attempt (empty on the
         first attempt).
 
@@ -153,6 +155,8 @@ def build_prompt(task_path: str, unmet: list[tuple[model.PunchlistItem,
     """
     lines = [
         f'Do the task in {task_path} completely.',
+        f'Work only inside {cwd}. If you cannot write there, stop and say '
+        'so in your final message. Do not do the work in any other directory.',
         'Read AGENTS.md first if it exists. Do every line under "Done looks '
         'like". Do nothing listed under "Do not". Anything under "Needs a '
         'person" is not yours to decide: say what you assumed in your final '
@@ -277,7 +281,8 @@ def run_task(
     attempts: list[Attempt] = []
     for number in range(1, max_attempts + 1):
         # The first prompt is just the task; only a retry says what was missed.
-        prompt = build_prompt(shown_path, evaluation.unmet if attempts else [])
+        prompt = build_prompt(shown_path, os.path.abspath(cwd),
+                              evaluation.unmet if attempts else [])
         say(f'attempt {number}/{max_attempts}: starting the agent '
             f'({len(evaluation.unmet)} item(s) to do)')
         result = launch(make_command(prompt), cwd, attempt_timeout)
@@ -292,6 +297,30 @@ def run_task(
         if evaluation.complete:
             return RunResult('complete', attempts, evaluation)
     return RunResult('incomplete', attempts, evaluation)
+
+
+def unwritable_reason(cwd: str) -> str | None:
+    """Says why an agent cannot work in `cwd`, or None if it can.
+
+    Claude Code treats its own configuration directory as sensitive and blocks
+    writes there. An agent that cannot write to its directory tends to find
+    somewhere it can, which may be the real repository the copy came from.
+
+    Args:
+      cwd: The directory the agent would work in.
+
+    Returns:
+      A one-line reason, or None.
+    """
+    full = os.path.realpath(cwd)
+    claude_dir = os.path.realpath(paths.claude_dir())
+    if full == claude_dir or full.startswith(claude_dir + os.sep):
+        return (f'{cwd} is inside {claude_dir}, where Claude Code blocks '
+                'writes; the agent would work somewhere else. Use a scratch '
+                'copy outside that folder.')
+    if not os.path.isdir(full):
+        return f'{cwd} is not a directory'
+    return None
 
 
 def display_path(task_path: str, cwd: str) -> str:
