@@ -24,6 +24,7 @@ _FENCE = re.compile(r'^\s*(?:```|~~~)')
 _SKIP_SECTION = re.compile(
     r'\b(context|background|risks?|notes?|non-?goals?|out of scope|'
     r'alternatives?|open questions?|assumptions?|overview|summary|why|'
+    r'do not|don.t|must not|needs? a person|'
     r'motivation|references?|problem)\b', re.IGNORECASE)
 _VERIFY_SECTION = re.compile(r'verif|test|accept|check|validation',
                              re.IGNORECASE)

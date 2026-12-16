@@ -97,6 +97,15 @@ def test_bare_file_path_is_derived_not_explicit():
     assert items[0].checks[0].params['path'] == 'src/client.py'
 
 
+def test_prohibitions_and_hand_offs_are_not_deliverables():
+    plan = (
+        '# Task\n\n## Done looks like\n- Add `slugify()` to `text.py`\n\n'
+        '## Do not\n- Change anything under `coda/checkers/`.\n\n'
+        '## Needs a person\n- Decide whether to add `Foo` to `bar.py`\n')
+    items = rules.extract(plan, 'task.md')
+    assert [item.text for item in items] == ['Add `slugify()` to `text.py`']
+
+
 def test_backticked_names_are_explicit():
     items = rules.extract('- Add `retry()` to `a.py`\n', 'p.md')
     assert items[0].confidence == 'explicit'

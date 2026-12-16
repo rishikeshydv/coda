@@ -227,6 +227,7 @@ real history:
 | [docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md) | Real-project runs and every false alarm |
 | [AUDIT.md](AUDIT.md) | Results against the gaming corpus |
 | [docs/MILESTONES.md](docs/MILESTONES.md) | The original build plan |
+| [AGENTS.md](AGENTS.md) and [tasks/](tasks/README.md) | Pointing a coding agent at a task so it can finish it without help |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 | [RELEASING.md](RELEASING.md) | How a release is made (maintainers) |
 

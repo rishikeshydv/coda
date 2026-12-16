@@ -66,10 +66,11 @@ standard library only on the hook path) are not negotiable.
 5. Run the whole suite and make sure it passes:
 
    ```
-   python3 -m pytest
+   python3 scripts/verify.py
    ```
 
-   If you changed anything the gaming corpus covers (extraction, checkers,
+   (It runs the tests, checks Markdown links and validates the plugin.) If
+   you changed anything the gaming corpus covers (extraction, checkers,
    reporting), also run `python3 tests/gaming/_generate.py` and
    `bin/coda eval --corpus tests/gaming --report --markdown > AUDIT.md`, and
    commit `AUDIT.md` if it changes. A test fails when `AUDIT.md` is out of

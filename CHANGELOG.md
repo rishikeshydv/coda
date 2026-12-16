@@ -7,6 +7,18 @@ hand.
 
 ## [Unreleased]
 
+### Added
+
+- `tasks/`: a task format a coding agent can finish without help, written in
+  the form Coda itself checks, with a template and one example task.
+- `scripts/verify.py`: one command that runs the tests, the Markdown link
+  check and `claude plugin validate`, so "done" means one thing.
+
+### Fixed
+
+- Plan sections titled "Do not", "Must not" or "Needs a person" are no longer
+  read as work to do.
+
 ## [0.1.0] - 2026-12-16
 
 First version. There is no git tag for it yet (see [RELEASING.md](RELEASING.md)).

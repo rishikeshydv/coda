@@ -5,11 +5,30 @@ against the approved plan using deterministic checks. The human rules are in
 [CONTRIBUTING.md](CONTRIBUTING.md); this file is the short version. If the two
 ever disagree, CONTRIBUTING.md wins; please fix this file.
 
+## Taking a task
+
+Work is described in [tasks/](tasks/README.md). To do one completely:
+
+1. Read this file, then the task file, then everything its Context section
+   names.
+2. Do every line under "Done looks like". Do not do anything under "Do not".
+3. Run `python3 scripts/verify.py`. It runs the tests, the link check and the
+   plugin validation. It must pass.
+4. Before you say you are done, re-read the "Done looks like" list and confirm
+   each line is true in the repository, not just that the tests pass. Coda may
+   check the same list and send you back.
+5. Anything under "Needs a person" is not yours to decide. Say what you assumed,
+   or what you need, in your final message.
+
+If a task is not written this way, rewrite it in the form `tasks/TEMPLATE.md`
+shows before starting.
+
 ## Commands
 
 ```
 python3 -m pip install pytest      # the only dev dependency
-python3 -m pytest                  # whole suite; must pass before you finish
+python3 scripts/verify.py          # everything that must pass before you finish
+python3 -m pytest                  # just the tests
 python3 tests/gaming/_generate.py  # regenerate gaming fixtures (if you changed what they cover)
 bin/coda eval --corpus tests/gaming --report --markdown > AUDIT.md   # regenerate it
 claude plugin validate .           # after changing .claude-plugin/ or hooks/
