@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to Coda are listed here, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims
+to follow [Semantic Versioning](https://semver.org/). This file is written by
+hand.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-16
+
+First version. There is no git tag for it yet (see [RELEASING.md](RELEASING.md)).
+
+### Added
+
+- Claude Code Stop-hook plugin: when an agent claims it is done, checks the
+  repository against the approved plan and sends the agent back with the
+  specific unmet items.
+- Plan binding by transcript hint, falling back to the newest plan written
+  during the session; tickets for the branch as a second source.
+- Deterministic checks: artifact (file, symbol, export exists), execution (run
+  the plan's command), reachability (something outside tests and its own
+  module uses it), and an opt-in sensitivity check (mutate changed lines and
+  see whether a test notices; Python only).
+- Python, TypeScript/JavaScript, Go and Rust readers, and time limits that
+  depend on the tool a command starts with (`cargo` 600 s down to 30 s for
+  unknown tools).
+- Bounded rounds (default 3) and a time budget (default 120 s) kept in Coda's
+  own state, after which the agent is released with a one-line note.
+- Shadow mode (`"mode": "shadow"`): checks and records what Coda would have
+  blocked, prints and blocks nothing.
+- `coda doctor`, `extract`, `check`, `log`, `eval`, `replay`, `install`,
+  `uninstall` and `purge`; a gaming corpus with its results in `AUDIT.md`.
+- Cursor config writer (untested against Cursor) and a Windows launcher (never
+  run).
+- Glossary ([CONTEXT.md](CONTEXT.md)) and two decision records
+  ([docs/adr/](docs/adr/)).
+
+### Changed
+
+- Reachability is advisory, and never blocks, unless the plan asks for the
+  thing to be used. `strict_reachability` restores blocking.
+- Python code reorganised to the Google Python Style Guide; no behaviour change.
+
+### Fixed
+
+- A race in the language registry that could make a Rust file look unreadable
+  when checks ran on several threads at once.
+- Several false alarms found by running Coda on a real Rust project
+  ([docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md)): over-eager name
+  extraction, enum variants and struct fields, `pub use` re-exports, generic
+  names such as `RevisionView<'a>`.
+
+[Unreleased]: https://github.com/rishikeshydv/coda/compare/main...HEAD
+[0.1.0]: https://github.com/rishikeshydv/coda/commits/main

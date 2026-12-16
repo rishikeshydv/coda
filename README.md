@@ -1,7 +1,12 @@
-# coda
-
-Coda catches your coding agent's unfinished work and sends it back until the
-job is truly done.
+<!-- TODO(docs): add a logo at docs/assets/logo.svg and show it here, centered,
+     with alt text. The repo has no logo yet. -->
+<h1 align="center">Coda</h1>
+<p align="center">Catches your coding agent's unfinished work and sends it back
+until the job is truly done.</p>
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-blue">
+</p>
 
 When an agent says "done", Coda checks the repository against the plan you
 approved. If an item is not actually true, it sends the agent back with the
@@ -25,6 +30,9 @@ claude plugin install coda@coda
 ```
 
 Requires Python 3.9+ on the machine. Coda uses only the standard library.
+This exact route (add from GitHub, install at `local` scope, then remove) was
+run in a real Claude Code session; see run 6 in
+[docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md).
 
 Check it is wired up:
 
@@ -189,31 +197,76 @@ What it does not do:
 ## Status
 
 Every milestone in [docs/MILESTONES.md](docs/MILESTONES.md) is implemented and
-tested (`python3 -m pytest`). Things that were **not** done, because they need
-a person, a real session or another machine:
+tested (`python3 -m pytest`, 655 tests). Coda has also run in real Claude Code
+sessions on a real Rust project, from a checkout and as an installed plugin.
+The results, including every false alarm, are in
+[docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md).
 
-- A real Claude Code session proving the hook fires, and the recorded launch
-  demo ([docs/DEMO.md](docs/DEMO.md) is a simulated agent driving the real
-  hook, not a recording).
+What has **not** been done, because it needs a person, another machine or more
+real history:
+
+- The recorded launch demo. [docs/DEMO.md](docs/DEMO.md) is a simulated agent
+  driving the real hook, not a recording.
 - A fresh-VM install, and any run on Windows (a `.cmd` launcher exists but
   has never been executed) or Cursor (the config writer is untested against
   Cursor itself).
-- The extraction and prefilter corpora are synthetic, written alongside the
-  rules, so their perfect scores are optimistic. `coda replay` on real
-  history showed the rules were too eager on free-form plans, which is why
-  only action-phrased items can block; real-world precision is unmeasured.
+- Real-world precision is only partly measured. The extraction and prefilter
+  corpora are synthetic, so their perfect scores are optimistic, and the
+  Dumbledore runs so far found more false alarms than true catches (see the
+  table there). That is why shadow mode exists.
 - Codex: deliberately deferred, see [docs/ADAPTERS.md](docs/ADAPTERS.md).
+
+## Documentation
+
+| Read | For |
+|---|---|
+| [CONTEXT.md](CONTEXT.md) | What each term means (claim, item, verdict, blocker, round, release, shadow mode) |
+| [docs/ADAPTERS.md](docs/ADAPTERS.md) | Supported hosts and how blocking works |
+| [docs/DEMO.md](docs/DEMO.md) | A full round trip, step by step |
+| [docs/adr/](docs/adr/) | Decisions that would surprise a newcomer, and why |
+| [docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md) | Real-project runs and every false alarm |
+| [AUDIT.md](AUDIT.md) | Results against the gaming corpus |
+| [docs/MILESTONES.md](docs/MILESTONES.md) | The original build plan |
+| [CHANGELOG.md](CHANGELOG.md) | What changed |
+| [RELEASING.md](RELEASING.md) | How a release is made (maintainers) |
 
 ## Development
 
+Prerequisites: Python 3.9 or newer and `pytest` (the only development
+dependency; the hook itself needs nothing beyond the standard library).
+Checks on a real project also need that project's own toolchain (for example
+`cargo`).
+
 ```
-python3 -m pytest                 # whole suite
-python3 tests/gaming/_generate.py # regenerate the gaming fixtures
-python3 tests/e2e_driver.py       # replay the end-to-end demo
+git clone https://github.com/rishikeshydv/coda.git
+cd coda
+python3 -m pip install pytest
+python3 -m pytest                  # whole suite, about a minute
 ```
 
-The terms used here (claim, item, verdict, blocker, round, release, shadow
-mode, ...) are defined in [CONTEXT.md](CONTEXT.md). Decisions that would
-surprise a newcomer are recorded in [docs/adr/](docs/adr/).
+Other commands:
 
-MIT licensed.
+```
+python3 tests/gaming/_generate.py  # regenerate the gaming fixtures
+python3 tests/e2e_driver.py        # replay the end-to-end demo
+bin/coda doctor                    # what Coda would use here
+claude --plugin-dir .              # try your checkout in Claude Code
+```
+
+Layout: `bin/` holds the launchers, `hooks/hooks.json` registers the Stop hook,
+`coda/` is the package (`adapters/` host payloads, `plan/` finding the plan,
+`extract/` turning it into items, `checkers/` and `languages/` the checks,
+`pipeline.py` the flow), and `tests/` mirrors it.
+
+## Contributing
+
+Bug reports, fixes, new language readers and docs are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first, then open a
+[bug report](https://github.com/rishikeshydv/coda/issues/new?template=bug.yml)
+or [feature request](https://github.com/rishikeshydv/coda/issues/new?template=feature.yml).
+Report security problems as described in [SECURITY.md](SECURITY.md), never in
+a public issue.
+
+## License
+
+[MIT](LICENSE). No directory is under a different license.

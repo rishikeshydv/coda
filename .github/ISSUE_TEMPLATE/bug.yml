@@ -1,0 +1,54 @@
+name: Bug report
+description: Coda did something wrong, including a false alarm (it blocked an agent that was right).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problem? Do not use this form; see SECURITY.md.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - False alarm (Coda blocked, but the work was done)
+        - Miss (the work was not done, Coda stayed silent)
+        - Crash or error
+        - Wrong or confusing message
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The plan bullet (or the whole plan) and what the agent did. The smaller the better.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What Coda did. Paste the relevant part of `coda log`.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Coda version
+      description: From .claude-plugin/plugin.json.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, host (Claude Code or Cursor), and the project's language.
+    validations:
+      required: true

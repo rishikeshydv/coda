@@ -5,7 +5,7 @@ transcripts. Everything past it sees a `StopEvent`.
 
 | Host | Status | How |
 |---|---|---|
-| Claude Code | Implemented, tested with simulated payloads | Plugin: `hooks/hooks.json` registers a Stop hook that runs `bin/coda-hook` |
+| Claude Code | Implemented; tested with simulated payloads and in real sessions, including as an installed plugin ([run 6](dogfood/dumbledore.md)) | Plugin: `hooks/hooks.json` registers a Stop hook that runs `bin/coda-hook` |
 | Cursor | Config writer implemented, **not tested against Cursor** | `coda install --project DIR` merges the hook into `.claude/settings.json`, which Cursor can load as Claude Code hook configuration |
 | Codex | **Deferred** | See below |
 | Windows | Launcher written, **never run** | `bin/coda-hook.cmd` |
