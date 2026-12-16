@@ -212,4 +212,8 @@ python3 tests/gaming/_generate.py # regenerate the gaming fixtures
 python3 tests/e2e_driver.py       # replay the end-to-end demo
 ```
 
+The terms used here (claim, item, verdict, blocker, round, release, shadow
+mode, ...) are defined in [CONTEXT.md](CONTEXT.md). Decisions that would
+surprise a newcomer are recorded in [docs/adr/](docs/adr/).
+
 MIT licensed.
