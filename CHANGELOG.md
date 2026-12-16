@@ -9,6 +9,8 @@ hand.
 
 ### Added
 
+- A mascot (a border collie holding a checklist), shown at the top of the
+  README, at `docs/assets/coda-mascot.png`.
 - `tasks/`: a task format a coding agent can finish without help, written in
   the form Coda itself checks, with a template and one example task.
 - `scripts/verify.py`: one command that runs the tests, the Markdown link

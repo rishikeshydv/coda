@@ -1,5 +1,6 @@
-<!-- TODO(docs): add a logo at docs/assets/logo.svg and show it here, centered,
-     with alt text. The repo has no logo yet. -->
+<p align="center">
+  <img src="docs/assets/coda-mascot.png" alt="Coda's mascot: a smiling black-and-white border collie holding a checklist with one item ticked and one still open" width="200">
+</p>
 <h1 align="center">Coda</h1>
 <p align="center">Catches your coding agent's unfinished work and sends it back
 until the job is truly done.</p>
