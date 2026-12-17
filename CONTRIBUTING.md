@@ -44,9 +44,10 @@ standard library only on the hook path) are not negotiable.
 
 - Look at open [issues](https://github.com/rishikeshydv/coda/issues).
   <!-- TODO(docs): create a `good first issue` label and link its search. -->
-- A new language reader is a self-contained task: add one module under
-  `coda/languages/` implementing `declarations`, `uses` and `is_public_api`
-  (see the README's Languages section and `coda/languages/go.py`).
+- A new language reader is a self-contained task. It is one new module plus a
+  few small edits elsewhere; the README's
+  [Adding a language](README.md#adding-a-language) lists every file, and
+  `coda/languages/go.py` is the closest model.
 - Documentation fixes are always welcome.
 
 ## From fork to merged pull request

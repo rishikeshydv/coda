@@ -41,6 +41,9 @@ that make a task finishable:
 - **Backtick only real names.** Coda treats every backticked name in an action
   line as something that must exist. Put examples and placeholders in plain
   text, not backticks, or the task can never be finished.
+- **"Add X to an existing list" proves nothing by itself.** Coda sees that the
+  list still exists, which was true before the work. Pair such a line with a
+  named test that would fail if the entry were missing.
 - **No "run the tests" line.** `scripts/verify.py` always runs the whole suite.
 - **Say what not to touch**, so the agent does not wander.
 - **Say what needs a person** (credentials, a decision, another machine) and

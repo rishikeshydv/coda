@@ -21,6 +21,14 @@ hand.
 - `scripts/verify.py`: one command that runs the tests, the Markdown link
   check and `claude plugin validate`, so "done" means one thing.
 
+### Changed
+
+- Docs corrected: the README's **Adding a language** now lists every file a new
+  language touches (it claimed one module was enough), the example task says
+  the same and asks for a test for each list edit, the glossary defines **Task**
+  and **Self-check**, and the first-run write-up is now
+  `docs/dogfood/first-agent-run.md`.
+
 ### Fixed
 
 - `python` and `python3` commands in a plan get a 120 s limit (they were 30 s),

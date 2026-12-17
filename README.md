@@ -87,8 +87,8 @@ success; bounded rounds and time; standard library only on the hook path.
 | Go | lexer | `t.Skip` (not inside an `if`) | yes | no |
 | Rust | lexer | `#[ignore]` | yes | no |
 
-Adding a language means adding one module under `coda/languages/` that
-implements `declarations`, `uses` and `is_public_api`; no checker changes.
+The checkers themselves never change when a language is added, but a new
+language touches more than one file; see **Adding a language** below.
 The Go, Rust and TypeScript readers are tokenizers, not compilers: they skip
 comments and strings but do no type or macro resolution (Rust items generated
 by macros are invisible; Go `x.Name()` is matched by name alone). What counts
@@ -96,6 +96,21 @@ as "public API" (so that no internal caller is demanded) is per language:
 Python `__all__`, a TypeScript `index.*` re-export, a Go exported name outside
 `internal/` and `cmd/`, a Rust `pub` item in `lib.rs` or named in a `pub use`
 there.
+
+### Adding a language
+
+1. Add `coda/languages/<name>.py` with `NAME`, `EXTENSIONS`, `declarations`,
+   `uses` and `is_public_api` (`coda/languages/go.py` is the closest model).
+2. Add its name to `_NAMES` in `coda/languages/__init__.py`.
+3. Add its extensions to `SOURCE_EXTENSIONS` and its build file to `_MARKERS`
+   in `coda/langs.py`.
+4. Add the tool its commands start with to `_LANGUAGE_TOOLS` in
+   `coda/cli.py`, so `coda doctor` shows its time limits (and to
+   `DEFAULT_TOOL_TIMEOUTS` in `coda/config.py` if that tool is slow).
+5. Update the two tests that count languages in `tests/test_languages.py`:
+   `test_registry_covers_the_four_languages` and
+   `test_the_registry_is_never_seen_half_loaded_from_many_threads`.
+6. Add tests for the reader, and a row to the table above.
 
 ## Time limits
 
@@ -198,7 +213,7 @@ What it does not do:
 ## Status
 
 Every milestone in [docs/MILESTONES.md](docs/MILESTONES.md) is implemented and
-tested (`python3 -m pytest`, 655 tests). Coda has also run in real Claude Code
+tested (`python3 scripts/verify.py` passes). Coda has also run in real Claude Code
 sessions on a real Rust project, from a checkout and as an installed plugin.
 The results, including every false alarm, are in
 [docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md).
@@ -226,7 +241,7 @@ real history:
 | [docs/DEMO.md](docs/DEMO.md) | A full round trip, step by step |
 | [docs/adr/](docs/adr/) | Decisions that would surprise a newcomer, and why |
 | [docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md) | Real-project runs and every false alarm |
-| [docs/dogfood/coda-run.md](docs/dogfood/coda-run.md) | A first real agent run on a task, and what it found |
+| [docs/dogfood/first-agent-run.md](docs/dogfood/first-agent-run.md) | A first real agent run on a task, and what it found |
 | [AUDIT.md](AUDIT.md) | Results against the gaming corpus |
 | [docs/MILESTONES.md](docs/MILESTONES.md) | The original build plan |
 | [AGENTS.md](AGENTS.md) and [tasks/](tasks/README.md) | Pointing a coding agent at a task so it can finish it without help |
@@ -245,6 +260,7 @@ git clone https://github.com/rishikeshydv/coda.git
 cd coda
 python3 -m pip install pytest
 python3 -m pytest                  # whole suite, about a minute
+python3 scripts/verify.py          # tests, links and plugin validation: the bar for "done"
 ```
 
 Other commands:

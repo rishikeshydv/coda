@@ -16,6 +16,10 @@ _Avoid_: completion message, done signal
 The approved description of what the agent is meant to deliver, written before the work: a plan-mode file or the tickets for a branch.
 _Avoid_: spec, requirements, prompt
 
+**Task**:
+A written unit of work handed to an agent: a goal, the context it needs, a "Done looks like" list, what not to do, and what needs a person. Coda reads the "Done looks like" list as a plan, so a task is checked the same way a plan is.
+_Avoid_: ticket (a ticket is a plan source kept in a tracker), issue
+
 **Plan binding**:
 How Coda decides which plan belongs to a session: by *hint* (the session itself wrote that plan file) or by *recency* (the newest plan written during the session, which is a guess).
 _Avoid_: plan matching, plan lookup
@@ -26,7 +30,7 @@ _Avoid_: checklist, todo list
 
 **Item**:
 One thing the plan says must be true, quoted from the plan, together with the checks (if any) that can verify it. An item with no checks is uncheckable.
-_Avoid_: task, requirement, step
+_Avoid_: requirement, step
 
 **Confidence**:
 Whether an item is *explicit* (the plan itself names the file, name or command to check) or *derived* (Coda inferred it). Only explicit items can block.
@@ -67,6 +71,10 @@ _Avoid_: timeout, bail-out
 **Budget**:
 The total time Coda's own checking may take across all rounds of a session. The agent's working time does not count.
 _Avoid_: timeout (that is per check)
+
+**Self-check**:
+The check an agent runs on its own work, before it says it is done, against its task. It lists what is unmet with the evidence, and ends in DONE or NOT DONE. It is how an agent without a Coda hook gets the same gate as one with it.
+_Avoid_: verification step, final test
 
 **Enforce mode**:
 The default: Coda blocks, reports and releases as described above.
