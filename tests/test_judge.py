@@ -94,9 +94,10 @@ def test_a_valid_reply_is_parsed():
 
 
 def test_json_wrapped_in_chatter_is_still_read():
-    reply = {'content': [{'type': 'text', 'text': 'Sure!\n```json\n' + json.dumps(
+    body = json.dumps(
         {'results': [{'id': 'p1', 'verdict': 'met', 'reason': 'ok'}]})
-        + '\n```'}]}
+    reply = {'content': [{'type': 'text',
+                          'text': f'Sure!\n```json\n{body}\n```'}]}
     assert judge.parse_reply(reply, ['p1'])['p1']['verdict'] == 'met'
 
 

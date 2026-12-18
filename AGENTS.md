@@ -63,7 +63,8 @@ claude plugin validate .           # after changing .claude-plugin/ or hooks/ (n
 ## Rules that must not break
 
 1. Fail open: any error or timeout exits 0.
-2. No model in the check path.
+2. No model in the *blocking* path. A model may add advisory opinions
+   (`coda/judge.py`, opt-in) but can never block; see `docs/adr/0003`.
 3. Nothing below `coda/adapters/` reads the agent's words.
 4. Silent on success.
 5. Bounded rounds and time.

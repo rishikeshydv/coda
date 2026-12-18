@@ -54,7 +54,7 @@ def _approved(path):
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
-    """A Claude home with a plan file, and a function that writes a transcript."""
+    """A Claude home with a plan file, and a way to write a transcript."""
     home = tmp_path / 'claude'
     (home / 'plans').mkdir(parents=True)
     monkeypatch.setenv('CODA_CLAUDE_DIR', str(home))

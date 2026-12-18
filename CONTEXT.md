@@ -21,12 +21,16 @@ A written unit of work handed to an agent: a goal, the context it needs, a "Done
 _Avoid_: ticket (a ticket is a plan source kept in a tracker), issue
 
 **Plan binding**:
-How Coda decides which plan belongs to a session: by *hint* (the session itself wrote that plan file) or by *recency* (the newest plan written during the session, which is a guess).
+How Coda decides which plan belongs to a session: *approved* (the user approved a plan in plan mode, so its approved text is used), *hint* (the session itself wrote that plan file) or *recency* (the newest plan written during the session, which is a guess). While a session is still in plan mode nothing binds: a plan is only a proposal until it is approved.
 _Avoid_: plan matching, plan lookup
 
 **Punchlist**:
 The list of items Coda extracts from a plan, once per plan.
 _Avoid_: checklist, todo list
+
+**Referenced ticket**:
+A ticket the session was actually handed: one the person named in a message, one the session wrote, or one whose text the session displayed. Coda checks referenced tickets in preference to guessing from the branch name.
+_Avoid_: attached ticket, linked ticket
 
 **Item**:
 One thing the plan says must be true, quoted from the plan, together with the checks (if any) that can verify it. An item with no checks is uncheckable.
@@ -75,6 +79,10 @@ _Avoid_: timeout (that is per check)
 **Self-check**:
 The check an agent runs on its own work, before it says it is done, against its task. It lists what is unmet with the evidence, and ends in DONE or NOT DONE. It is how an agent without a Coda hook gets the same gate as one with it.
 _Avoid_: verification step, final test
+
+**Judge**:
+An optional model that gives an advisory opinion on criteria nothing else can check. Its opinion is shown as such and can never block.
+_Avoid_: reviewer, grader
 
 **Enforce mode**:
 The default: Coda blocks, reports and releases as described above.

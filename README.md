@@ -42,6 +42,18 @@ bin/coda doctor      # from the plugin directory; shows plans dir, tracker, and
                      # what it would resolve for the current session
 ```
 
+### Codex
+
+Codex has a Stop hook too. Register Coda with:
+
+```
+bin/coda install --host codex --user       # or --project DIR for one project
+```
+
+Then open `/hooks` in Codex and **trust the Coda hook**: Codex will not run a
+hook you have not reviewed, and Coda never bypasses that. This route has not
+been run against a live Codex yet (see Status).
+
 Cursor and other hosts: see [docs/ADAPTERS.md](docs/ADAPTERS.md).
 
 ## How it works
@@ -51,12 +63,16 @@ On every Stop event:
 1. **Prefilter.** Does the agent's final message claim to be finished? Code
    blocks, quotes and "not done yet" are ignored. No claim: exit silently, in
    a median of tens of milliseconds.
-2. **Plan.** Find the plan the session approved (from the transcript, else the
-   newest plan written during the session) or the tickets for the branch. No
-   plan: stay silent.
+2. **Plan.** While a session is still in plan mode there is nothing to check:
+   a plan is only a proposal until you approve it. After approval, Coda uses
+   the approved plan text. It also uses the tickets the session was actually
+   handed (a `.scratch/` ticket file you named or the session wrote, or an
+   issue shown with `gh issue view`), falling back to the newest plan or the
+   branch's tickets. Nothing found: stay silent, but `coda log` records "claim
+   seen, nothing to check" so you can tell it ran.
 3. **Punchlist.** Turn the plan into checkable items, once per plan. Only
    items phrased as an action on a named file, function or command can block.
-4. **Checks**, deterministic and with no model involved, in **Python,
+4. **Checks**, deterministic, in **Python,
    TypeScript/JavaScript, Go and Rust** (see "Languages" below):
    - *artifact*: does the named file/function/class/export exist? (Names in
      comments and strings never count; skipped or ignored tests don't count
@@ -70,12 +86,17 @@ On every Stop event:
      often has no caller yet). Set `strict_reachability` to block on it.
    - *sensitivity* (opt-in): change the changed lines and see whether any test
      notices.
+   - *suite*: a criterion such as "the whole suite is green" runs the
+     project's own tests (your `test_command`, else `make test`, else the
+     language's runner). If the tests cannot even start, that is "could not
+     check", never a block.
+   - *judge* (opt-in, advisory only): see "Model judge" below.
 5. **Report.** Unmet items go back to the agent. After 3 rounds or 120 seconds
    of Coda's own checking, Coda lets the agent stop and tells you in one line
    what was still unmet.
 
-Rules that never bend: any error or timeout exits 0; no model in the check
-path; nothing below the host adapter reads the agent's words; silent on
+Rules that never bend: any error or timeout exits 0; no model in the
+blocking path; nothing below the host adapter reads the agent's words; silent on
 success; bounded rounds and time; standard library only on the hook path.
 
 ## Languages
@@ -142,7 +163,7 @@ repository.
 | `coda log [--home DIR]` | Show, per session, which plan was found, what each "done" claim was checked against, and what Coda did about it |
 | `coda eval --corpus tests/gaming --report [--markdown]` | Run the gaming corpus |
 | `coda replay --since 30d [--details]` | Measure your own false-done rate on past sessions, locally |
-| `coda install` / `uninstall --project DIR` | Register or remove the hook for Cursor |
+| `coda install` / `uninstall [--host cursor\|codex] [--project DIR \| --user]` | Register or remove the hook for Cursor or Codex |
 | `coda purge --yes` | Delete Coda's state directory |
 
 ## Configuration
@@ -160,14 +181,46 @@ Optional `.coda.json` in the repository root (all keys optional):
   "public_api": ["slugify"],
   "tracker": ".scratch/issues",
   "block_mode": "json",
-  "mode": "enforce"
+  "mode": "enforce",
+  "test_command": ["make", "test"],
+  "judge": false,
+  "judge_model": "claude-haiku-5-5"
 }
 ```
 
 Environment overrides: `CODA_MAX_ROUNDS`, `CODA_BUDGET_SECONDS`,
-`CODA_CHECK_TIMEOUT`, `CODA_SENSITIVITY`, `CODA_BLOCK_MODE`, `CODA_MODE`, `CODA_HOME`
+`CODA_CHECK_TIMEOUT`, `CODA_SENSITIVITY`, `CODA_BLOCK_MODE`, `CODA_MODE`,
+`CODA_JUDGE`, `CODA_JUDGE_MODEL`, `CODA_HOME`
 (state, default `~/.coda`), `CODA_DEBUG=1` (log what the hook saw and decided
 to `$CODA_HOME/debug.log`).
+
+## Model judge (optional, advisory only)
+
+Tickets are usually written as behaviour ("reports are named by what they
+are"), with no file or command to check. If you turn the judge on, a model
+reads your working-tree diff and says, for each such criterion, whether the
+change looks like it meets it. Its answer is **only an opinion**: it can never
+block the agent. When nothing else blocks, you get one line ("a model's
+opinion, not a check ... see `coda log`"); the agent is left alone. See
+[docs/adr/0003](docs/adr/0003-a-model-may-comment-but-never-block.md).
+
+```
+{"judge": true}                      # in .coda.json
+```
+
+and an Anthropic API key, from `ANTHROPIC_API_KEY` or a `.env` file in the
+project root (or `~/.coda/.env`):
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Make sure `.env` is in your `.gitignore`. What leaves your machine: only when
+the judge is on, the criteria text and the diff (capped at 40 KB; files that
+look like secrets, such as `.env`, keys and anything named like a credential,
+are never included). The key is never logged or recorded. If there is no key,
+no network, or a bad reply, there is simply no opinion. It uses `urllib` from
+the standard library, and it is the only place Coda touches the network.
 
 ## Shadow mode: try it before you trust it
 
@@ -230,7 +283,10 @@ real history:
   corpora are synthetic, so their perfect scores are optimistic, and the
   Dumbledore runs so far found more false alarms than true catches (see the
   table there). That is why shadow mode exists.
-- Codex: deliberately deferred, see [docs/ADAPTERS.md](docs/ADAPTERS.md).
+- Codex: registration and plan-mode handling are built from its
+  documentation but have not run against a live Codex, and an approved
+  Codex plan is not read yet; see [docs/ADAPTERS.md](docs/ADAPTERS.md).
+- The model judge has only been exercised with a fake model so far.
 
 ## Documentation
 
@@ -242,6 +298,7 @@ real history:
 | [docs/adr/](docs/adr/) | Decisions that would surprise a newcomer, and why |
 | [docs/dogfood/dumbledore.md](docs/dogfood/dumbledore.md) | Real-project runs and every false alarm |
 | [docs/dogfood/first-agent-run.md](docs/dogfood/first-agent-run.md) | A first real agent run on a task, and what it found |
+| [docs/dogfood/real-plans-and-tickets.md](docs/dogfood/real-plans-and-tickets.md) | How Claude plan mode, Codex and ticket tools really record plans, and what that changed |
 | [AUDIT.md](AUDIT.md) | Results against the gaming corpus |
 | [docs/MILESTONES.md](docs/MILESTONES.md) | The original build plan |
 | [AGENTS.md](AGENTS.md) and [tasks/](tasks/README.md) | Pointing a coding agent at a task so it can finish it without help |

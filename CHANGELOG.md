@@ -9,6 +9,19 @@ hand.
 
 ### Added
 
+- An opt-in model judge (`"judge": true` plus an Anthropic API key from the
+  environment or a `.env`): for criteria no check can verify, a model gives an
+  advisory opinion on the diff. It can never block; the person gets one line
+  and `coda log` shows it. Files that look like secrets are never sent. See
+  `docs/adr/0003`.
+- "The suite is green" / "tests pass" criteria now run the project's own test
+  command (`test_command`, else `make test`, else the language's runner). If
+  the tests cannot start, the item is uncheckable, not unmet.
+- Codex support: `coda install --host codex [--user | --project DIR]` writes
+  Codex's `hooks.json`; plan mode is read from the hook payload's
+  `permission_mode` (also used for Claude Code); ticket references are read
+  from Codex session files. Not yet run against a live Codex; Codex must
+  trust the hook in `/hooks`.
 - Coda binds to the tickets a session was actually handed: ticket files the
   person named (`/implement .scratch/x/issues/03-y.md`, or a whole feature
   folder), ones the session wrote, and issue text shown by `gh issue view`,

@@ -7,18 +7,30 @@ transcripts. Everything past it sees a `StopEvent`.
 |---|---|---|
 | Claude Code | Implemented; tested with simulated payloads and in real sessions, including as an installed plugin ([run 6](dogfood/dumbledore.md)) | Plugin: `hooks/hooks.json` registers a Stop hook that runs `bin/coda-hook` |
 | Cursor | Config writer implemented, **not tested against Cursor** | `coda install --project DIR` merges the hook into `.claude/settings.json`, which Cursor can load as Claude Code hook configuration |
-| Codex | **Deferred** | See below |
+| Codex | Registration and plan-mode handling implemented from Codex's hooks documentation; **not run against a live Codex** | `coda install --host codex` writes `hooks.json`; you must then trust the hook in `/hooks` |
 | Windows | Launcher written, **never run** | `bin/coda-hook.cmd` |
 
-## Codex: deferred, and why
+## Codex: what is and is not covered
 
-Coda's central move is checking the repository against an *approved plan
-artifact*. Codex's `/plan` keeps the plan in the conversation rather than on
-disk, so there is no approved file to read, and reading the conversation is
-exactly what Coda's design forbids below the adapter. Until Codex persists
-approved plans (or the user keeps them in a tracker Coda can read), there is
-nothing for a Codex adapter to resolve. Tickets in a local tracker would work
-on any host, so a Codex setup that records plans there needs no new adapter.
+Codex has a Stop hook that sends the fields Coda needs (`session_id`, `cwd`,
+`stop_hook_active`, `last_assistant_message`) plus `permission_mode`, and that
+accepts the same `{"decision": "block", "reason": ...}` reply, which Codex
+turns into a continuation prompt. So the same launcher and pipeline serve it.
+
+**Covered:** registration (`coda install --host codex`), staying silent while
+`permission_mode` is `plan`, and tickets the person named in a message (read
+from Codex's session file under `~/.codex/sessions/`).
+
+**Not covered:** Codex keeps an approved plan in the conversation, not in a
+file, and Coda does not yet know how to read an approved plan out of Codex's
+session file. So a Codex session is checked against tickets it was handed, not
+against its plan. Until that is added, Codex users can use the `AGENTS.md`
+self-check for plan-style work.
+
+**Not verified:** none of this has run against a live Codex. Codex will not run
+a hook until you trust it (`/hooks`), and Coda never bypasses that. To try it:
+`coda install --host codex --user`, trust the hook in `/hooks`, then run a
+short session with `CODA_DEBUG=1` and read `~/.coda/debug.log`.
 
 ## How blocking is done
 
