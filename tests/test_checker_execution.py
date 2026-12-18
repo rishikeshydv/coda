@@ -162,3 +162,19 @@ def test_refusal_never_executes_anything(tmp_path):
     status, _ = _run(tmp_path, f'touch {marker}; rm -rf /')
     assert status == 'uncheckable'
     assert not marker.exists()
+
+
+# --- shell comments ---------------------------------------------------------
+
+def test_a_trailing_comment_is_not_passed_to_the_program(tmp_path):
+    command = _script(tmp_path, 'import sys\nassert len(sys.argv) == 1\n')
+    status, observed = _run(tmp_path, f'{command}   # must end RESULT: DONE')
+    assert status == 'met', observed
+
+
+def test_a_comment_cannot_trip_the_shell_operator_refusal(tmp_path):
+    assert execution.blocked_reason('pytest -q   # a | b > c') is None
+
+
+def test_an_operator_in_the_command_itself_is_still_refused(tmp_path):
+    assert 'shell operator' in execution.blocked_reason('pytest -q | tee x')

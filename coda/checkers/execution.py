@@ -24,6 +24,7 @@ import signal
 import subprocess
 import sys
 
+from coda import commandline
 from coda import model
 from coda import paths
 
@@ -78,7 +79,7 @@ def check(check: model.Check, item: model.PunchlistItem,
     if reason:
         _log_refusal(command, reason)
         return 'uncheckable', f'refused to run: {reason}'
-    argv = _resolve(shlex.split(command))
+    argv = _resolve(commandline.split(command))
     # Slightly under the engine's own limit for this tool, so the process
     # group is killed cleanly here before the engine gives up on the thread.
     timeout = max(1.0, context.config.timeout_for_command(command) * 0.9)
@@ -87,11 +88,15 @@ def check(check: model.Check, item: model.PunchlistItem,
 
 def blocked_reason(command: str) -> str | None:
     """Returns why `command` must not be run, or None if it may be."""
-    if any(op in command for op in _SHELL_OPERATORS):
-        return 'contains a shell operator (pipe, redirect, substitution)'
     try:
-        tokens = shlex.split(command)
+        tokens = commandline.split(command)
     except ValueError:
+        tokens = None
+    # Judge the command itself, not a trailing comment written about it.
+    text = shlex.join(tokens) if tokens is not None else command
+    if any(op in text for op in _SHELL_OPERATORS):
+        return 'contains a shell operator (pipe, redirect, substitution)'
+    if tokens is None:
         return 'cannot be parsed'
     if not tokens:
         return 'is empty'

@@ -178,7 +178,7 @@ Read the record afterwards:
 
 ```
 coda log
-  shadow: nothing was sent to the agent; Coda would have blocked 2 of 5 claims
+  shadow: nothing was sent to the agent; Coda would have blocked 2 of 5 checked claims
   14:02:11  claim -> would BLOCK (shadow)   26 items (21 met, 5 unmet) in 0.5s
       [p12] Add `RepositoryGraph::view` ...
           artifact: no definition of ...

@@ -31,6 +31,15 @@ hand.
 
 ### Fixed
 
+- Coda no longer checks a plan while the session is still in plan mode. It
+  blocked agents at the end of the planning turn for not having done work they
+  had only been asked to plan. A plan now counts once the user approves it, and
+  Coda checks the approved text.
+- A trailing shell comment on a plan's command (`cmd  # note`) is no longer
+  passed to the program as arguments.
+- A claim with no plan or tickets to check now leaves a line in `coda log`
+  ("claim seen, nothing to check", with the reason) instead of nothing, so
+  "working, nothing to do" is distinguishable from "not running".
 - `python` and `python3` commands in a plan get a 120 s limit (they were 30 s),
   so `python3 scripts/verify.py` is no longer reported undecided.
 - The gaming-corpus `lib/` fixtures were hidden by the `.gitignore` rule

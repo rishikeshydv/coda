@@ -246,26 +246,58 @@ def session_started_at(event: StopEvent) -> float | None:
     return None
 
 
-def plan_hint(event: StopEvent, plans_dir: str) -> str | None:
-    """Returns the last plan file the transcript mentions inside `plans_dir`.
+_PLAN_MODE = 'plan'
+_APPROVED_MARKER = 'User has approved your plan'
 
-    Plan mode writes the plan under the plans directory, and the tool call
-    that writes it (Write, Edit, MultiEdit or ExitPlanMode) shows its path in
-    the transcript. The last such path that still exists is the best evidence
-    of which plan this session approved. Merely reading a plan does not count.
+
+class PlanSignals:
+    """What a session's transcript says about its plan.
+
+    Attributes:
+      hint: The last plan file the session wrote inside the plans directory
+        that still exists, or None.
+      planning: True while the session is still in plan mode. A plan written
+        in plan mode is a proposal, not a promise, until the user approves it.
+      approved_text: The text of the plan the user approved (from the
+        `ExitPlanMode` call), or None if no plan was approved.
+      approved_path: The file that plan was saved to, or None.
+    """
+
+    __slots__ = ('hint', 'planning', 'approved_text', 'approved_path')
+
+    def __init__(self, hint: str | None = None, planning: bool = False,
+                 approved_text: str | None = None,
+                 approved_path: str | None = None):
+        self.hint = hint
+        self.planning = planning
+        self.approved_text = approved_text
+        self.approved_path = approved_path
+
+
+def read_plan_signals(event: StopEvent, plans_dir: str) -> PlanSignals:
+    """Reads the plan-related facts out of the session transcript, in one pass.
+
+    Plan mode writes the plan under the plans directory (Write, Edit or
+    MultiEdit), and `ExitPlanMode` presents it. The transcript records the
+    permission mode, so a session that is still planning is visible, and a
+    tool result saying the user approved the plan marks the moment it became
+    a promise. Merely reading a plan does not count as writing it.
 
     Args:
       event: The Stop event whose transcript to read.
       plans_dir: The plans directory to look inside.
 
     Returns:
-      The plan path, or None if the session never wrote one.
+      The signals; all empty if there is no transcript or it cannot be read.
     """
-    if not event.transcript_path or not plans_dir:
-        return None
-    prefix = plans_dir.rstrip('/')
-    pattern = re.compile(re.escape(prefix) + r'/[A-Za-z0-9._ -]+\.md')
-    found = None
+    signals = PlanSignals()
+    if not event.transcript_path:
+        return signals
+    prefix = plans_dir.rstrip('/') if plans_dir else ''
+    pattern = (re.compile(re.escape(prefix) + r'/[A-Za-z0-9._ -]+\.md')
+               if prefix else None)
+    mode = None
+    pending = None  # (text, path) of the latest ExitPlanMode call.
     scanned = 0
     try:
         with open(event.transcript_path, 'r', encoding='utf-8',
@@ -274,15 +306,69 @@ def plan_hint(event: StopEvent, plans_dir: str) -> str | None:
                 scanned += len(line)
                 if scanned > _MAX_HINT_SCAN_BYTES:
                     break
-                if prefix not in line:
-                    continue
-                for written in _plan_writes(line):
-                    for match in pattern.finditer(written):
-                        if os.path.isfile(match.group(0)):
-                            found = match.group(0)
+                if '"permissionMode"' in line:
+                    mode = _permission_mode(line) or mode
+                if '"ExitPlanMode"' in line:
+                    pending = _exit_plan_call(line) or pending
+                if pending and _APPROVED_MARKER in line and _approves(line):
+                    signals.approved_text, signals.approved_path = pending
+                if pattern and prefix in line:
+                    for written in _plan_writes(line):
+                        for match in pattern.finditer(written):
+                            if os.path.isfile(match.group(0)):
+                                signals.hint = match.group(0)
     except OSError:
+        return PlanSignals()
+    signals.planning = mode == _PLAN_MODE
+    return signals
+
+
+def _permission_mode(line: str) -> str | None:
+    """Returns the permission mode a transcript record carries, if any."""
+    try:
+        entry = json.loads(line)
+    except ValueError:
         return None
-    return found
+    mode = entry.get('permissionMode') if isinstance(entry, dict) else None
+    return mode if isinstance(mode, str) else None
+
+
+def _exit_plan_call(line: str) -> tuple[str, str | None] | None:
+    """Returns (plan text, plan file path) from an ExitPlanMode tool call."""
+    for block in _content_blocks(line, 'assistant'):
+        if block.get('type') == 'tool_use' and (
+                block.get('name') == 'ExitPlanMode'):
+            call_input = block.get('input')
+            if isinstance(call_input, dict) and isinstance(
+                    call_input.get('plan'), str):
+                path = call_input.get('planFilePath')
+                return (call_input['plan'],
+                        path if isinstance(path, str) else None)
+    return None
+
+
+def _approves(line: str) -> bool:
+    """True if this record is the tool result that approves a plan."""
+    for block in _content_blocks(line, 'user'):
+        if block.get('type') == 'tool_result' and _APPROVED_MARKER in (
+                json.dumps(block.get('content'), ensure_ascii=False)):
+            return True
+    return False
+
+
+def _content_blocks(line: str, role: str) -> list[dict]:
+    """Returns the content blocks of a transcript record of type `role`."""
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return []
+    if not isinstance(entry, dict) or entry.get('type') != role:
+        return []
+    message = entry.get('message')
+    content = message.get('content') if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return []
+    return [block for block in content if isinstance(block, dict)]
 
 
 _PLAN_WRITING_TOOLS = frozenset({'Write', 'Edit', 'MultiEdit', 'ExitPlanMode'})

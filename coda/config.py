@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 from typing import TYPE_CHECKING
+
+from coda import commandline
 
 if TYPE_CHECKING:  # model imports config for its own annotations.
     from coda import model
@@ -167,7 +168,7 @@ def load(cwd: str) -> Config:
 def tool_name(command: str) -> str:
     """The tool a command runs, e.g. 'cargo' or, for `python -m x`, 'x'."""
     try:
-        tokens = shlex.split(command)
+        tokens = commandline.split(command)
     except ValueError:
         tokens = command.split()
     if not tokens:

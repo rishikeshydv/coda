@@ -2,6 +2,9 @@
 
 Binding heuristic (documented because it can be wrong):
 
+0. **approved** - the session called `ExitPlanMode` and the user approved it.
+   The plan text in that call is what was promised, so it is used directly
+   (see `from_text`). Nothing binds while the session is still in plan mode.
 1. **hint** - the transcript mentions a file inside the plans directory
    (plan mode writes one). The last mentioned file that still exists wins.
    Wrong if the agent merely read an unrelated old plan after approving its
@@ -121,6 +124,29 @@ def changed_after_approval(previous: dict | None, plan: PlanRef) -> bool:
     if not previous or previous.get('path') != plan.path:
         return False
     return previous.get('sha256') != plan.sha256
+
+
+def from_text(path: str | None, text: str, binding: str) -> PlanRef:
+    """Builds a plan from text the transcript recorded, not from a file.
+
+    Used for the plan the user approved: the `ExitPlanMode` call carries the
+    approved text, which is a more direct record of what was promised than a
+    file that may have been touched since.
+
+    Args:
+      path: The file the plan was saved to, if known (for display and for
+        telling plans apart).
+      text: The plan text.
+      binding: How the plan was chosen, e.g. 'approved'.
+
+    Returns:
+      The plan.
+    """
+    mtime = (os.path.getmtime(path)
+             if path and os.path.isfile(path) else time.time())
+    return PlanRef(path=os.path.abspath(path) if path else '(approved plan)',
+                   sha256=hashlib.sha256(text.encode('utf-8')).hexdigest(),
+                   mtime=mtime, binding=binding, text=text)
 
 
 def _load(path: str, binding: str) -> PlanRef | None:

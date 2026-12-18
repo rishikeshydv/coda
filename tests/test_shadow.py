@@ -167,7 +167,7 @@ def test_coda_log_reports_shadow_sessions_in_plain_terms(tmp_path):
         capture_output=True, text=True, timeout=30, check=False)
     assert result.returncode == 0, result.stderr
     assert 'nothing was sent to the agent' in result.stdout
-    assert 'would have blocked 2 of 2 claims' in result.stdout
+    assert 'would have blocked 2 of 2 checked claims' in result.stdout
     assert 'would BLOCK (shadow)' in result.stdout
     assert 'sent back' not in result.stdout  # No rounds line in shadow.
 

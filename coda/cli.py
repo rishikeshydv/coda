@@ -183,6 +183,10 @@ def _purge(args: argparse.Namespace) -> int:
 _OUTCOME_LABELS = {'shadow-block': 'would BLOCK (shadow)',
                    'silent': 'SILENT', 'block': 'BLOCK',
                    'release': 'RELEASE'}
+_NOTHING_REASONS = {
+    'planning': 'the session is still in plan mode, and a plan is only a '
+                'proposal until it is approved',
+    'no-plan': 'no approved plan or tickets were found for this session'}
 
 
 def _log(args: argparse.Namespace) -> int:
@@ -205,11 +209,13 @@ def _log(args: argparse.Namespace) -> int:
         print(f'  plan:   {os.path.basename(plan.get("path", "")) or "none"}'
               f'  (found by: {plan.get("binding", "?")})')
         history = record.get('history', [])
-        shadow_blocks = sum(1 for e in history
+        checked = [e for e in history if e['outcome'] != 'nothing-to-check']
+        shadow_blocks = sum(1 for e in checked
                             if e['outcome'] == 'shadow-block')
         if history and all(e.get('mode') == 'shadow' for e in history):
             print(f'  shadow: nothing was sent to the agent; Coda would '
-                  f'have blocked {shadow_blocks} of {len(history)} claims')
+                  f'have blocked {shadow_blocks} of {len(checked)} checked '
+                  f'claims')
         else:
             print(f'  rounds: {record.get("rounds", 0)} sent back, '
                   f'{record.get("spent_seconds", 0):.1f}s of checking, '
@@ -217,6 +223,11 @@ def _log(args: argparse.Namespace) -> int:
         for entry in history:
             when = datetime.datetime.fromtimestamp(entry['at']).strftime(
                 '%H:%M:%S')
+            if entry['outcome'] == 'nothing-to-check':
+                why = _NOTHING_REASONS.get(entry.get('reason'),
+                                           'nothing to check')
+                print(f'  {when}  claim seen, nothing to check ({why})')
+                continue
             counts = ', '.join(f'{n} {s}' for s, n in
                                sorted(entry['counts'].items()))
             label = _OUTCOME_LABELS.get(entry['outcome'],

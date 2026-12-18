@@ -125,6 +125,7 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
 
     resolution = deps.resolve(event, record['plan'])
     if resolution.empty:
+        _record_nothing_to_check(store, event, resolution.reason, shadow)
         return Outcome()
     items, key = _punchlist(record, resolution, deps)
 
@@ -199,6 +200,32 @@ def _record_round(store: session.SessionStore,
 
     store.update(event.session_id, update)
     return emit_release
+
+
+def _record_nothing_to_check(store: session.SessionStore,
+                             event: claude_code.StopEvent, reason: str,
+                             shadow: bool) -> None:
+    """Writes an audit line for a claim Coda saw but had nothing to check.
+
+    Without this, "Coda ran and found no plan" leaves no trace at all and is
+    indistinguishable from "Coda is not installed".
+
+    Args:
+      store: The session store.
+      event: The claim's Stop event.
+      reason: 'planning' (still in plan mode) or 'no-plan'.
+      shadow: Whether Coda is in shadow mode.
+    """
+    def update(rec: dict) -> None:
+        rec['cwd'] = event.cwd
+        rec['history'].append({
+            'at': time.time(), 'mode': 'shadow' if shadow else 'enforce',
+            'binding': '-', 'items': 0, 'counts': {}, 'warnings': 0,
+            'seconds': 0.0, 'outcome': 'nothing-to-check',
+            'reason': reason or 'no-plan', 'blockers': []})
+        del rec['history'][:-_MAX_HISTORY]
+
+    store.update(event.session_id, update)
 
 
 def _history_entry(checked: _Round) -> dict:
