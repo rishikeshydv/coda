@@ -1,6 +1,6 @@
 {
   "name": "coda",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Catches your coding agent's unfinished work and sends it back until the job is truly done.",
   "author": {
     "name": "rishi-personal"

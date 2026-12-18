@@ -7,6 +7,15 @@ hand.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
+### Fixed
+
+- A small Python project with `pytest.ini` and a `tests/` folder but no
+  `pyproject.toml`, `setup.py` or `requirements.txt` was not recognised, so
+  a "the suite is green" criterion was silently skipped. Found by running
+  Coda in a real session. Such projects now get `python3 -m pytest -q`.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
@@ -113,5 +122,6 @@ First version. There is no git tag for it yet (see [RELEASING.md](RELEASING.md))
   names such as `RevisionView<'a>`.
 
 [Unreleased]: https://github.com/rishikeshydv/coda/compare/main...HEAD
+[0.2.1]: https://github.com/rishikeshydv/coda/commits/main
 [0.2.0]: https://github.com/rishikeshydv/coda/commits/main
 [0.1.0]: https://github.com/rishikeshydv/coda/commits/main

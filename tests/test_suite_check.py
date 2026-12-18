@@ -162,3 +162,24 @@ def test_a_destructive_configured_command_is_still_refused(tmp_path):
     status, observed = _run(tmp_path, ['rm', '-rf', 'x'])
     assert status == 'uncheckable'
     assert 'refused to run' in observed
+
+
+def test_a_small_pytest_project_without_build_files_is_recognised(tmp_path):
+    # The shape of a real scratch project: `pytest.ini` and a tests folder, but
+    # no pyproject.toml, setup.py or requirements.txt. It was reported as "no
+    # test command" and the "suite is green" item was silently skipped.
+    (tmp_path / 'pytest.ini').write_text('[pytest]\n')
+    (tmp_path / 'tests').mkdir()
+    assert suite.command(str(tmp_path)) == ['python3', '-m', 'pytest', '-q']
+
+
+def test_test_files_alone_are_enough_to_recognise_pytest(tmp_path):
+    (tmp_path / 'tests').mkdir()
+    (tmp_path / 'tests' / 'test_a.py').write_text('def test_a(): pass\n')
+    assert suite.command(str(tmp_path)) == ['python3', '-m', 'pytest', '-q']
+
+
+def test_an_unrelated_tests_folder_is_not_taken_for_pytest(tmp_path):
+    (tmp_path / 'tests').mkdir()
+    (tmp_path / 'tests' / 'fixture.json').write_text('{}')
+    assert suite.command(str(tmp_path)) is None

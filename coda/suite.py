@@ -41,7 +41,11 @@ def command(root: str, configured: list[str] | None = None
         return list(configured)
     if _MAKE_TEST.search(_read(os.path.join(root, 'Makefile'))):
         return ['make', 'test']  # The project's own declared convention.
-    detected = langs.detect_languages(root)
+    detected = set(langs.detect_languages(root))
+    if _looks_like_pytest_project(root):
+        # A small project may have `pytest.ini` and `tests/` but no
+        # `pyproject.toml`, so the build-file markers alone miss it.
+        detected.add('python')
     for name in _LANGUAGE_ORDER:
         if name in detected:
             argv = _BUILDERS[name](root)
@@ -60,6 +64,20 @@ def _python(root: str) -> list[str] | None:
     if os.path.exists(os.path.join(root, 'uv.lock')) and shutil.which('uv'):
         return ['uv', 'run', 'pytest', '-q']
     return ['python3', '-m', 'pytest', '-q']
+
+
+def _looks_like_pytest_project(root: str) -> bool:
+    """True if `root` is recognisably a pytest project without build files."""
+    if any(os.path.exists(os.path.join(root, name))
+           for name in ('pytest.ini', 'conftest.py')):
+        return True
+    tests = os.path.join(root, 'tests')
+    try:
+        return any(name.startswith('test_') and name.endswith('.py')
+                   or name.endswith('_test.py')
+                   for name in os.listdir(tests))
+    except OSError:
+        return False
 
 
 def _uses_pytest(root: str) -> bool:

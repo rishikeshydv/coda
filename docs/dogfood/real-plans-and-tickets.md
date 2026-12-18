@@ -37,6 +37,18 @@ branch name; runs the project's tests for "the suite is green"; offers an
 opt-in, advisory-only model judge for behavioural criteria; and can register
 with Codex.
 
+## Real sessions with the installed plugin (0.2.0, then the fix)
+
+Run on a scratch Python project with a ticket in `.scratch/` and one test that
+already failed.
+
+| Session | What happened |
+|---|---|
+| Plan mode, real `claude -p` | The planning turn was not blocked. The hook fired and judged the message "no completion claim". (A plan-mode turn that does not claim to be done never reached the old bug, so the simulated-claim test is the real proof of that fix.) |
+| Implement the ticket, 0.2.0 | Claim detected, ticket bound, but all three items reported "uncheckable", including "the whole suite is green". Cause: the project had `pytest.ini` and `tests/` but no `pyproject.toml`, so Coda did not recognise a Python project and found no test command. Fixed in 0.2.1. |
+| Implement the ticket, fixed | The suite check ran the project's tests (met in 0.1 s) and Coda stayed silent, correctly: the agent had fixed the failing test because the ticket required a green suite. |
+| Same, told to leave the failing test alone | Three blocks, each with the real failing-test output as evidence ("unchanged since last round" on the second and third), then a release after 3 rounds with one line to the person. The agent refused to hide the failure (no `xfail`, no editing the test). This is the "suite was already red" risk made concrete: it costs three rounds and then releases. |
+
 ## Limits
 
 One author, three tools, one afternoon. The interactive "approve a plan" path
