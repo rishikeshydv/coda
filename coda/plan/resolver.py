@@ -61,7 +61,13 @@ def resolve(event: claude_code.StopEvent,
                                       claude_code.session_started_at(event))
     changed = bool(plan) and plan_file.changed_after_approval(
         previous_binding, plan)
-    tickets = ticket_source.fetch_tickets(event.cwd) if event.cwd else []
+    refs = claude_code.read_ticket_refs(event)
+    tickets = (ticket_source.load_files(refs.files)
+               + ticket_source.from_issues(refs.issues))
+    if not tickets and event.cwd:
+        # Nothing the session was handed: fall back to guessing from the
+        # branch name, as before.
+        tickets = ticket_source.fetch_tickets(event.cwd)
     resolution = Resolution(plan, tickets, plans_dir, source, changed)
     if resolution.empty:
         resolution.reason = 'no-plan'

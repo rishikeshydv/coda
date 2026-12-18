@@ -9,6 +9,12 @@ hand.
 
 ### Added
 
+- Coda binds to the tickets a session was actually handed: ticket files the
+  person named (`/implement .scratch/x/issues/03-y.md`, or a whole feature
+  folder), ones the session wrote, and issue text shown by `gh issue view`,
+  instead of guessing from the branch name. A ticket whose Status says done,
+  delivered, resolved, closed, superseded or decided (plain or in bold) is not
+  open.
 - `python3 scripts/verify.py --task tasks/X.md`: the one command an agent
   runs on itself to learn whether a task is done. It prints `UNMET` lines with
   evidence and ends in `RESULT: DONE` or `RESULT: NOT DONE`. Coda starts no

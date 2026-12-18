@@ -6,9 +6,12 @@ The tracker location is whatever the repository recorded for it. Coda looks
 
     Issue tracker: `.scratch/issues`
 
-Assumption: only local-markdown trackers are supported. A GitHub or other
-remote tracker is reported by `coda doctor` as unsupported and resolves to
-nothing, because Coda makes no network calls.
+Assumption: only local-markdown trackers can be *searched*. A GitHub or other
+remote tracker is reported by `coda doctor` as unsupported for branch-name
+matching, because Coda makes no network calls. Tickets the session itself
+named, wrote or displayed (a file under `.scratch/`, or the output of
+`gh issue view`) are used whatever the tracker, via `load_files` and
+`from_issues`.
 """
 
 from __future__ import annotations
@@ -22,9 +25,16 @@ _RECORD_FILES = ('docs/agents/issue-tracker.md', 'AGENTS.md', 'CLAUDE.md')
 _TRACKER_LINE = re.compile(
     r'^\s*[-*]?\s*(?:issue\s+)?tracker(?:\s+(?:location|path|dir(?:ectory)?))?'
     r'\s*[:=]\s*`?([^`\n]+?)`?\s*$', re.IGNORECASE | re.MULTILINE)
-_CLOSED = re.compile(r'^\s*status\s*:\s*(?:closed|done|resolved)\s*$',
-                     re.IGNORECASE | re.MULTILINE)
+# A finished ticket says so on its Status line, plainly or in bold
+# (`Status: done`, `**Status:** delivered, superseded by 07`).
+_CLOSED = re.compile(
+    r'^\s*\**status\**\s*:\s*\**\s*'
+    r'(?:closed|done|resolved|delivered|superseded|decided)\b',
+    re.IGNORECASE | re.MULTILINE)
+_CLOSED_ISSUE = re.compile(r'^\s*state\s*:\s*(?:closed|merged)\b',
+                           re.IGNORECASE | re.MULTILINE)
 _MAX_TICKETS = 50
+_MAX_REFERENCED = 12
 
 
 class Ticket:
@@ -101,6 +111,41 @@ def fetch_tickets(root: str, branch: str | None = None) -> list[Ticket]:
                     slug in os.path.relpath(path, tracker)):
                 tickets.append(Ticket(path, text))
     return tickets[:_MAX_TICKETS]
+
+
+def load_files(paths: list[str]) -> list[Ticket]:
+    """Reads ticket files a session was handed, skipping finished ones.
+
+    Args:
+      paths: Ticket file paths, most relevant first.
+
+    Returns:
+      The open tickets, at most 12. Unreadable files and tickets whose Status
+      says they are done are left out.
+    """
+    tickets = []
+    for path in paths:
+        text = _read(path)
+        if text is not None and not _CLOSED.search(text):
+            tickets.append(Ticket(path, text))
+    return tickets[:_MAX_REFERENCED]
+
+
+def from_issues(issues: list[tuple[str, str]]) -> list[Ticket]:
+    """Builds tickets from tracker issues whose text the session displayed.
+
+    Coda makes no network calls: when an agent runs `gh issue view 12`, the
+    issue's text is already in the session transcript, and that is what is
+    used.
+
+    Args:
+      issues: (issue number, issue text) pairs.
+
+    Returns:
+      The open issues as tickets named `github#<number>`, at most 12.
+    """
+    return [Ticket(f'github#{number}', text) for number, text in issues
+            if not _CLOSED_ISSUE.search(text)][:_MAX_REFERENCED]
 
 
 def _recorded_value(root: str) -> str | None:

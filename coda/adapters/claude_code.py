@@ -323,6 +323,161 @@ def read_plan_signals(event: StopEvent, plans_dir: str) -> PlanSignals:
     return signals
 
 
+_TICKET_TOKEN = r'[^\s"\'`()\[\]<>]'
+_TICKET_FILE = re.compile(_TICKET_TOKEN + r'*\.scratch/' + _TICKET_TOKEN
+                          + r'+?\.md')
+_TICKET_DIR = re.compile(
+    r'(?<![\w.-])((?:' + _TICKET_TOKEN + r'*/)?\.scratch/[A-Za-z0-9._-]+)'
+    r'(?:/issues)?/?(?=[\s"\'`,;:)\]]|$)')
+_GH_ISSUE_VIEW = re.compile(r'\bgh\s+issue\s+view\s+#?(\d+)')
+_MAX_TICKET_REFS = 12
+_MAX_READ_FALLBACK = 10
+_MAX_ISSUE_CHARS = 20_000
+
+
+class TicketRefs:
+    """The tickets a session was handed, as its transcript shows them.
+
+    Attributes:
+      files: Existing ticket files, most relevant first: those the user named
+        or the session wrote, else (when few) those it read.
+      issues: (number, text) of tracker issues the session displayed with
+        `gh issue view`; the text comes from the transcript, not the network.
+    """
+
+    __slots__ = ('files', 'issues')
+
+    def __init__(self, files: list[str] | None = None,
+                 issues: list[tuple[str, str]] | None = None):
+        self.files = files or []
+        self.issues = issues or []
+
+
+def read_ticket_refs(event: StopEvent) -> TicketRefs:
+    """Finds the tickets this session was working from.
+
+    Tickets made by a ticket skill are files under `.scratch/`, or issues on a
+    tracker. Nothing records which ones a session is implementing, so this
+    takes the ones the person named in a message, the ones the session wrote
+    in this session, and (only if neither exists) the few it read. A session
+    that browsed many tickets is not bound to all of them.
+
+    Args:
+      event: The Stop event whose transcript to read.
+
+    Returns:
+      The references; empty if there is no transcript or none were found.
+    """
+    refs = TicketRefs()
+    if not event.transcript_path:
+        return refs
+    cwd = event.cwd or ''
+    named, written, read, issues = [], [], [], []
+    issue_calls = {}  # tool_use id -> issue number
+    scanned = 0
+    try:
+        with open(event.transcript_path, 'r', encoding='utf-8',
+                  errors='replace') as transcript:
+            for line in transcript:
+                scanned += len(line)
+                if scanned > _MAX_HINT_SCAN_BYTES:
+                    break
+                if not ('.scratch/' in line or 'issue view' in line
+                        or (issue_calls and '"tool_result"' in line)):
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                _collect_ticket_refs(entry, cwd, named, written, read,
+                                     issues, issue_calls)
+    except OSError:
+        return TicketRefs()
+    files = _unique(named + written)
+    if not files and len(_unique(read)) <= _MAX_READ_FALLBACK:
+        files = _unique(read)
+    refs.files = files[:_MAX_TICKET_REFS]
+    refs.issues = issues[:_MAX_TICKET_REFS]
+    return refs
+
+
+def _collect_ticket_refs(entry: object, cwd: str, named: list,
+                         written: list, read: list, issues: list,
+                         issue_calls: dict) -> None:
+    """Adds the ticket references found in one transcript record."""
+    if not isinstance(entry, dict):
+        return
+    message = entry.get('message')
+    content = message.get('content') if isinstance(message, dict) else None
+    if entry.get('type') == 'user':
+        blocks = ([{'type': 'text', 'text': content}]
+                  if isinstance(content, str) else content)
+        for block in blocks if isinstance(blocks, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get('type') == 'text':
+                _ticket_paths(str(block.get('text', '')), cwd, named)
+            elif block.get('type') == 'tool_result':
+                number = issue_calls.get(block.get('tool_use_id'))
+                if number is not None:
+                    issues.append((number, _result_text(block)))
+    elif entry.get('type') == 'assistant' and isinstance(content, list):
+        for block in content:
+            if not isinstance(block, dict) or block.get('type') != 'tool_use':
+                continue
+            call_input = block.get('input')
+            call_input = call_input if isinstance(call_input, dict) else {}
+            name = block.get('name')
+            target = (written if name in ('Write', 'Edit', 'MultiEdit')
+                      else read if name == 'Read' else None)
+            if target is not None:
+                _ticket_paths(str(call_input.get('file_path', '')), cwd,
+                              target)
+            elif name == 'Bash':
+                found = _GH_ISSUE_VIEW.search(
+                    str(call_input.get('command', '')))
+                if found:
+                    issue_calls[block.get('id')] = found.group(1)
+
+
+def _ticket_paths(text: str, cwd: str, found: list) -> None:
+    """Appends existing ticket files named in `text` (files or directories)."""
+    for match in _TICKET_FILE.finditer(text):
+        path = _existing(match.group(0), cwd, os.path.isfile)
+        if path:
+            found.append(path)
+    for match in _TICKET_DIR.finditer(text):
+        folder = _existing(match.group(1), cwd, os.path.isdir)
+        if not folder:
+            continue
+        if os.path.isdir(os.path.join(folder, 'issues')):
+            folder = os.path.join(folder, 'issues')
+        found.extend(os.path.join(folder, name)
+                     for name in sorted(os.listdir(folder))
+                     if name.endswith('.md'))
+
+
+def _existing(raw: str, cwd: str, exists) -> str | None:
+    path = os.path.expanduser(raw)
+    if not os.path.isabs(path):
+        path = os.path.join(cwd, path)
+    path = os.path.normpath(path)
+    return path if exists(path) else None
+
+
+def _result_text(block: dict) -> str:
+    """Returns the text of a tool_result block, capped."""
+    content = block.get('content')
+    if isinstance(content, list):
+        content = '\n'.join(str(part.get('text', '')) for part in content
+                            if isinstance(part, dict))
+    return str(content or '')[:_MAX_ISSUE_CHARS]
+
+
+def _unique(paths: list) -> list:
+    return list(dict.fromkeys(paths))
+
+
 def _permission_mode(line: str) -> str | None:
     """Returns the permission mode a transcript record carries, if any."""
     try:
