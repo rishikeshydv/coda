@@ -19,10 +19,16 @@ minor release may change behaviour. Count as breaking: a changed `.coda.json`
 key or environment variable, a changed `coda` command, or Coda blocking
 something it used to let through.
 
-The version is written in two places, and they must match:
+The version is written in three places, and they must match:
 
 - `.claude-plugin/plugin.json` (`version`)
 - `pyproject.toml` (`[project] version`)
+- `coda/__init__.py` (`__version__`)
+
+Claude Code decides whether an installed plugin is out of date by this
+version, so a release that does not bump it is invisible to
+`claude plugin update`: it reports "already at the latest version" even
+when the code changed. Bump it for every change users should receive.
 
 ## Who and when
 
@@ -42,7 +48,7 @@ All manual.
    (`bin/coda eval --corpus tests/gaming --report --markdown > AUDIT.md`).
 4. Move the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) under a new
    version heading with today's date.
-5. Update the version in the two places above.
+5. Update the version in the three places above.
 6. Commit (`Release 0.2.0`), push to `main`.
 7. Tag and publish a GitHub release (the tag must match the version):
 

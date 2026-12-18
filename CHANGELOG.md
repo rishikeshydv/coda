@@ -7,6 +7,8 @@ hand.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Added
 
 - An opt-in model judge (`"judge": true` plus an Anthropic API key from the
@@ -111,4 +113,5 @@ First version. There is no git tag for it yet (see [RELEASING.md](RELEASING.md))
   names such as `RevisionView<'a>`.
 
 [Unreleased]: https://github.com/rishikeshydv/coda/compare/main...HEAD
+[0.2.0]: https://github.com/rishikeshydv/coda/commits/main
 [0.1.0]: https://github.com/rishikeshydv/coda/commits/main
