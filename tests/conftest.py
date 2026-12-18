@@ -5,6 +5,18 @@ import pytest
 from coda.adapters import claude_code
 
 
+@pytest.fixture(autouse=True)
+def _never_touch_the_real_coda_home(tmp_path_factory, monkeypatch):
+    """Gives every test its own Coda state folder.
+
+    A test that exercised a refusal once wrote `~/.coda/safety.log` on the
+    developer's machine, which made "is Coda running here?" misleading. Tests
+    that want a particular home (`coda_env`) override this.
+    """
+    monkeypatch.setenv('CODA_HOME',
+                       str(tmp_path_factory.mktemp('coda-home-guard')))
+
+
 @pytest.fixture
 def coda_env(tmp_path, monkeypatch):
     """Points Coda's state and Claude's config at throwaway directories."""

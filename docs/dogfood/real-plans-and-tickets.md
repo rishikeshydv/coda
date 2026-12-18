@@ -42,5 +42,12 @@ with Codex.
 One author, three tools, one afternoon. The interactive "approve a plan" path
 was checked by replaying records copied from a real transcript and by one
 headless plan-mode run, not by clicking through a live approval. Nothing here
-has run against a live Codex hook. The model judge has not yet been run against
-the real API.
+has run against a live Codex hook.
+
+The model judge was run once against the real API (`claude-haiku-5-5`) on a
+scratch repository with a known diff and three criteria. It judged "`greet(name)`
+says hello to the person it is given" as met, "problems reading a file are
+written to a log file, not printed" as unmet (naming the `print(error)` call),
+and "the program works on Windows paths" as unclear, which were the right
+answers. Only the unmet one became an advisory verdict. Three easy cases say
+little about how often it is wrong on real tickets.

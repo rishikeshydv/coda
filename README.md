@@ -286,7 +286,10 @@ real history:
 - Codex: registration and plan-mode handling are built from its
   documentation but have not run against a live Codex, and an approved
   Codex plan is not read yet; see [docs/ADAPTERS.md](docs/ADAPTERS.md).
-- The model judge has only been exercised with a fake model so far.
+- The model judge has run once against the real API, on a small scratch
+  repository with three criteria (one clearly met, one clearly unmet, one
+  undecidable from the diff); it answered all three correctly. It has not
+  yet been tried on real tickets, so its false-opinion rate is unknown.
 
 ## Documentation
 
