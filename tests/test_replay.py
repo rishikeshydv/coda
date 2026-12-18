@@ -211,21 +211,42 @@ def test_replay_works_with_the_network_disabled(world, monkeypatch):
     assert len(summary.by_status('flagged')) == 1
 
 
-def test_no_coda_module_imports_a_networking_library():
+def _imports(source):
+    """Returns every module name a source file imports."""
+    names = []
+    for node in ast.walk(ast.parse(source.read_text())):
+        if isinstance(node, ast.Import):
+            names += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.append(node.module)
+            names += [f'{node.module}.{a.name}' for a in node.names]
+    return names
+
+
+def _sources():
     root = pathlib.Path(__file__).resolve().parent.parent
-    sources = list((root / 'coda').rglob('*.py')) + [
+    return list((root / 'coda').rglob('*.py')) + [
         root / 'bin' / 'coda_hook_main.py']
-    offenders = []
-    for source in sources:
-        for node in ast.walk(ast.parse(source.read_text())):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module]
-            offenders += [(source.name, n) for n in names
-                          if n.split('.')[0] in _NETWORK_MODULES]
+
+
+def test_no_coda_module_but_the_judge_imports_a_networking_library():
+    # Coda makes no network calls, with one exception: the opt-in model judge
+    # (docs/adr/0003), which lives in judge.py and nowhere else.
+    offenders = [(source.name, name) for source in _sources()
+                 if source.name != 'judge.py'
+                 for name in _imports(source)
+                 if name.split('.')[0] in _NETWORK_MODULES]
     assert offenders == []
+
+
+def test_the_judge_is_the_only_network_user_and_only_the_pipeline_imports_it():
+    users = {source.name for source in _sources()
+             if any(name.split('.')[0] in _NETWORK_MODULES
+                    for name in _imports(source))}
+    assert users == {'judge.py'}
+    importers = {source.name for source in _sources()
+                 if 'coda.judge' in _imports(source)}
+    assert importers == {'pipeline.py'}
 
 
 def test_parse_since():

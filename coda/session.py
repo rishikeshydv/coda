@@ -38,6 +38,8 @@ def new_record(session_id: str) -> dict:
         'last_unmet': [],      # texts of items unmet in the last round
         'cwd': '',
         'history': [],         # One entry per checked claim; last 20 kept.
+        'judge_cache': {},     # Model opinions, keyed by criteria + diff.
+        'last_advice': '',     # Fingerprint of the last model note shown.
         'released': False,
         'release_message_emitted': False,
     }

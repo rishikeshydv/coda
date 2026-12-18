@@ -238,6 +238,10 @@ def _log(args: argparse.Namespace) -> int:
             for blocker in entry['blockers']:
                 print(f'      [{blocker["id"]}] {blocker["text"]}')
                 print(f'          {blocker["observed"]}')
+            for note in entry.get('advice', []):
+                print(f'      model opinion, not blocking: [{note["id"]}] '
+                      f'{note["text"]}')
+                print(f'          {note["observed"]}')
         print()
     return 0
 

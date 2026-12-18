@@ -16,6 +16,7 @@ import time
 from coda import config as config_module
 from coda import engine as engine_module
 from coda import extract as extract_module
+from coda import judge as judge_module
 from coda import model
 from coda import paths
 from coda import report as report_module
@@ -46,6 +47,8 @@ class Deps:
       resolve: (event, previous_binding) -> resolver.Resolution.
       extract: (resolution) -> list of model.PunchlistItem.
       engine: (items, model.CheckContext) -> list of model.Verdict.
+      judge: (items, verdicts, model.CheckContext, cache) -> verdicts, with
+        advisory model opinions added. Does nothing unless the judge is on.
       monotonic: Clock used to time checks.
     """
 
@@ -57,11 +60,15 @@ class Deps:
                           list[model.PunchlistItem]] | None = None,
         engine: Callable[[list[model.PunchlistItem], model.CheckContext],
                          list[model.Verdict]] | None = None,
+        judge: Callable[[list[model.PunchlistItem], list[model.Verdict],
+                         model.CheckContext, dict],
+                        list[model.Verdict]] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ):
         self.resolve = resolve or resolver.resolve
         self.extract = extract or extract_module.punchlist_for
         self.engine = engine or engine_module.run_checks
+        self.judge = judge or judge_module.run
         self.monotonic = monotonic
 
 
@@ -77,13 +84,14 @@ class _Round:
       elapsed: Seconds the checks took.
       releasing: True if Coda is giving up on this claim (never in shadow).
       shadow: True if Coda is only recording what it would have done.
+      judge_cache: Model opinions already obtained, kept in the session.
     """
 
     __slots__ = ('items', 'key', 'plan', 'verdicts', 'report', 'elapsed',
-                 'releasing', 'shadow')
+                 'releasing', 'shadow', 'judge_cache')
 
     def __init__(self, items, key, plan, verdicts, report, elapsed,
-                 releasing, shadow):
+                 releasing, shadow, judge_cache):
         self.items = items
         self.key = key
         self.plan = plan
@@ -92,6 +100,7 @@ class _Round:
         self.elapsed = elapsed
         self.releasing = releasing
         self.shadow = shadow
+        self.judge_cache = judge_cache
 
 
 def run(event: claude_code.StopEvent, deps: Deps | None = None) -> Outcome:
@@ -140,6 +149,8 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
     context = model.CheckContext(root=event.cwd, config=config,
                                  deadline=deadline)
     verdicts = deps.engine(items, context)
+    judge_cache = dict(record['judge_cache'])
+    verdicts = deps.judge(items, verdicts, context, judge_cache)
     elapsed = deps.monotonic() - start
 
     report = report_module.Report(items, verdicts, record['last_verdicts'])
@@ -148,11 +159,13 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
     releasing = (bool(report.blockers) and (budget_hit or out_of_rounds)
                  and not shadow)
     checked = _Round(items, key, resolution.plan, verdicts, report, elapsed,
-                     releasing, shadow)
+                     releasing, shadow, judge_cache)
     emit_release = _record_round(store, event, checked)
 
-    if shadow or not report.blockers:
+    if shadow:
         return Outcome()
+    if not report.blockers:
+        return _advice_note(store, event.session_id, report)
     if releasing:
         if not emit_release:
             return Outcome()
@@ -183,6 +196,7 @@ def _record_round(store: session.SessionStore,
         del rec['history'][:-_MAX_HISTORY]
         rec['punchlist_key'] = checked.key
         rec['punchlist'] = [item.to_dict() for item in checked.items]
+        rec['judge_cache'] = checked.judge_cache
         if checked.shadow:
             return  # No rounds, no time spent, no release: nothing changes.
         rec['last_verdicts'] = checked.report.snapshot
@@ -258,7 +272,46 @@ def _history_entry(checked: _Round) -> dict:
         'blockers': [{'id': item.id, 'text': item.text[:120],
                       'observed': verdict.observed[:240]}
                      for item, verdict in report.blockers],
+        'advice': [{'id': item.id, 'text': item.text[:120],
+                    'observed': verdict.observed[:240]}
+                   for item, verdict in report.warnings
+                   if verdict.check_kind == 'judge'],
     }
+
+
+def _advice_note(store: session.SessionStore, session_id: str,
+                 report: report_module.Report) -> Outcome:
+    """Tells the person, once, what a model thinks is unmet. Never the agent.
+
+    Nothing blocked, so the agent is not sent back; but a model's opinion that
+    criteria look unmet is worth one line to the person, shown only when it
+    changes so repeated claims do not repeat it.
+    """
+    advice = [(item, verdict) for item, verdict in report.warnings
+              if verdict.check_kind == 'judge']
+    if not advice:
+        return Outcome()
+    fingerprint = hashlib.sha256(json.dumps(
+        [[item.id, verdict.observed] for item, verdict in advice]
+    ).encode('utf-8')).hexdigest()[:16]
+    is_new = False
+
+    def mark(rec: dict) -> None:
+        nonlocal is_new
+        if rec['last_advice'] != fingerprint:
+            rec['last_advice'] = fingerprint
+            is_new = True
+
+    store.update(session_id, mark)
+    if not is_new:
+        return Outcome()
+    ids = ', '.join(item.id for item, _ in advice)
+    count = len(advice)
+    noun = 'criterion' if count == 1 else 'criteria'
+    return Outcome(stdout=json.dumps({'systemMessage': (
+        f"Coda (a model's opinion, not a check, and it can be wrong): "
+        f'{count} {noun} may not be met ({ids}). The agent was not sent '
+        f'back. See `coda log`.')}))
 
 
 def _block(report: report_module.Report,

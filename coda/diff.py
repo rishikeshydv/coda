@@ -11,6 +11,8 @@ import os
 import re
 import subprocess
 
+import fnmatch
+
 from coda import langs
 
 _HUNK = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
@@ -127,6 +129,51 @@ def from_git(root: str) -> ChangeSet:
             files[path] = FileChange(path, is_new=True,
                                      added_lines=set(range(1, count + 1)))
     return ChangeSet(files)
+
+
+_SECRET_PATTERNS = ('.env', '*.env', '.env.*', '*.pem', '*.key', '*.p12',
+                    'id_rsa*', 'id_ed25519*', '*secret*', '*credential*',
+                    '*.keystore', '.npmrc', '.pypirc')
+_MAX_UNTRACKED_CHARS = 4000
+
+
+def text(root: str, limit: int) -> str:
+    """Returns the working-tree diff against its base, as text, capped.
+
+    Files that look like secrets (`.env`, keys, anything named like a secret or
+    credential) are left out, because this text may be sent to a model.
+    Untracked files are included as new files, each cut short.
+
+    Args:
+      root: The repository root.
+      limit: The most characters to return.
+
+    Returns:
+      A unified diff followed by the untracked files; '' outside a
+      repository or when nothing changed.
+    """
+    base = _base_ref(root)
+    if base is None:
+        return ''
+    exclusions = [f':(exclude,glob)**/{pattern}' for pattern in
+                  _SECRET_PATTERNS] + [f':(exclude,glob){pattern}'
+                                       for pattern in _SECRET_PATTERNS]
+    parts = [_git(root, 'diff', '--unified=3', '--no-color', base, '--', '.',
+                  *exclusions) or '']
+    for path in (_git(root, 'ls-files', '--others', '--exclude-standard')
+                 or '').splitlines():
+        if _looks_secret(path):
+            continue
+        content = _read(os.path.join(root, path))
+        if content is not None:
+            parts.append(f'new file: {path}\n'
+                         f'{content[:_MAX_UNTRACKED_CHARS]}\n')
+    return ''.join(parts)[:limit]
+
+
+def _looks_secret(path: str) -> bool:
+    name = os.path.basename(path).lower()
+    return any(fnmatch.fnmatch(name, pattern) for pattern in _SECRET_PATTERNS)
 
 
 def _base_ref(root: str) -> str | None:

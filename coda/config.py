@@ -59,7 +59,12 @@ class Config:
         check and record what would have happened, but never block, print or
         change any counter).
       block_mode: 'json' (decision:block on stdout) or 'exit2' (stderr).
-      test_command: argv used to run tests for mutation checks.
+      test_command: argv used to run tests for mutation checks, and for a
+        "the suite is green" criterion.
+      judge: If True (and an Anthropic API key is available), a model gives an
+        advisory opinion on criteria nothing else can check. Never blocks.
+        Off by default; the working-tree diff is sent to the model when on.
+      judge_model: The model used for those opinions.
     """
 
     def __init__(self):
@@ -78,6 +83,8 @@ class Config:
         self.mode = 'enforce'
         self.strict_reachability = False
         self.test_command = None
+        self.judge = False
+        self.judge_model = 'claude-haiku-5-5'
 
     def timeout_for_command(self, command: str) -> float:
         """Seconds a plan command may run, chosen by the tool it starts with.
@@ -118,7 +125,7 @@ _FILE_KEYS = {
     'max_rounds': int, 'budget_seconds': float, 'check_timeout': float,
     'sensitivity': bool, 'sensitivity_max_mutants': int,
     'sensitivity_seconds': float, 'block_mode': str, 'mode': str,
-    'strict_reachability': bool,
+    'strict_reachability': bool, 'judge': bool, 'judge_model': str,
 }
 _ENV_KEYS = {
     'CODA_MAX_ROUNDS': 'max_rounds', 'CODA_BUDGET_SECONDS': 'budget_seconds',
@@ -126,6 +133,7 @@ _ENV_KEYS = {
     'CODA_BLOCK_MODE': 'block_mode',
     'CODA_MODE': 'mode',
     'CODA_STRICT_REACHABILITY': 'strict_reachability',
+    'CODA_JUDGE': 'judge', 'CODA_JUDGE_MODEL': 'judge_model',
 }
 
 
