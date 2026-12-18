@@ -27,6 +27,7 @@ import sys
 from coda import commandline
 from coda import model
 from coda import paths
+from coda import suite
 
 _MAX_TAIL_CHARS = 600
 _MAX_TAIL_LINES = 15
@@ -72,6 +73,8 @@ def check(check: model.Check, item: model.PunchlistItem,
     """
     if not getattr(context.config, 'allow_execution', True):
         return 'uncheckable', 'running commands is disabled in this mode'
+    if check.params.get('suite'):
+        return _check_suite(context)
     command = check.params.get('command', '')
     if not command or command not in item.text:
         return 'uncheckable', 'the command is not named in the plan item'
@@ -84,6 +87,36 @@ def check(check: model.Check, item: model.PunchlistItem,
     # group is killed cleanly here before the engine gives up on the thread.
     timeout = max(1.0, context.config.timeout_for_command(command) * 0.9)
     return _run(argv, context.root, timeout)
+
+
+_CANNOT_RUN = ('No module named pytest', 'command not found',
+               'No such file or directory', 'is not recognized')
+
+
+def _check_suite(context: model.CheckContext) -> tuple[str, str]:
+    """Runs the project's own test suite for a "the suite is green" criterion.
+
+    The command is the project's, not one the plan named, so it is chosen by
+    `coda.suite`. If the runner itself cannot start (a missing module, a
+    missing tool), that says nothing about the work, so the result is
+    `uncheckable`, never `unmet`.
+    """
+    argv = suite.command(context.root,
+                         getattr(context.config, 'test_command', None))
+    if argv is None:
+        return 'uncheckable', ('no test command could be determined for this '
+                               'repository; set "test_command" in .coda.json')
+    display = shlex.join(argv)
+    reason = blocked_reason(display)
+    if reason:
+        _log_refusal(display, reason)
+        return 'uncheckable', f'refused to run: {reason}'
+    timeout = max(1.0, context.config.timeout_for_command(display) * 0.9)
+    status, observed = _run(_resolve(list(argv)), context.root, timeout)
+    if status == 'unmet' and any(text in observed for text in _CANNOT_RUN):
+        return 'uncheckable', (f'could not run the project tests ({display}): '
+                               f'{observed}')
+    return status, f'{display}: {observed}'
 
 
 def blocked_reason(command: str) -> str | None:

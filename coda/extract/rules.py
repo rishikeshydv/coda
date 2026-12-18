@@ -89,6 +89,13 @@ _REPLACEMENT = re.compile(r'\b(?:with|by|to|into)\s+`([^`]+)`',
 _RENAME = re.compile(r'\brename\s+`([^`]+)`\s+to\s+`([^`]+)`', re.IGNORECASE)
 _INTO = re.compile(r'\b(?:into|in|to|from|inside)\s+`([^`]+)`', re.IGNORECASE)
 
+_SUITE_GREEN = re.compile(
+    r'\b(?:(?:the|whole|full|entire|all|existing)\s+)*(?:test\s+)?suite\s+'
+    r'(?:(?:is|are|now|still|stays?|remains?)\s+)*'
+    r'(?:green|pass(?:es|ing)?|passed)\b'
+    r'|\b(?:all|existing)\s+(?:the\s+)?tests?\s+'
+    r'(?:(?:are|is|now|still)\s+)*(?:green|pass(?:es|ing)?)\b'
+    r'|^\W*tests?\s+(?:pass|are\s+green)\b', re.IGNORECASE)
 _RUNNERS = frozenset({
     'pytest', 'python', 'python3', 'npm', 'npx', 'pnpm', 'yarn', 'uv', 'make',
     'ruff', 'mypy', 'go', 'cargo', 'tox', 'nox', 'node', 'tsc', 'jest',
@@ -175,8 +182,16 @@ def _item(index: int, prefix: str, text: str,
                                source_ref=ref)
     commands, paths, symbols, confidence = _mentions(text)
     checks = _checks_for(text, commands, paths, symbols)
+    states_a_suite = _wants_green_suite(text) and not any(
+        check.kind == 'execution' for check in checks)
+    if states_a_suite:
+        checks.append(model.Check('execution', {'suite': 'tests'}))
     if not checks:
         item.uncheckable_reason = _NO_CHECK
+        return item
+    if states_a_suite and len(checks) == 1:
+        # "The suite is green" is a state that must hold, by its nature.
+        item.checks, item.confidence = checks, 'explicit'
         return item
     # Only an item that is phrased as an action to take (or a state that must
     # hold) is a deliverable. Descriptive prose that happens to name a file or
@@ -186,6 +201,18 @@ def _item(index: int, prefix: str, text: str,
         confidence = 'derived'
     item.checks, item.confidence = checks, confidence
     return item
+
+
+def _wants_green_suite(text: str) -> bool:
+    """True for a criterion that says the project's tests must pass.
+
+    "The whole suite is green" and "tests pass" name no command, so the check
+    runs the project's own test command (see `coda.suite`). A criterion about
+    one named test ("`test_x` passes") is not about the suite.
+    """
+    if any(_is_test_name(token) for token in _BACKTICK.findall(text)):
+        return False
+    return bool(_SUITE_GREEN.search(text))
 
 
 def _mentions(text: str) -> tuple[list[str], list[str], list[str], str]:
