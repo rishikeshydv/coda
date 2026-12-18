@@ -20,7 +20,9 @@ from coda import model
 from coda import paths
 from coda import replay
 from coda.adapters import claude_code
+from coda.adapters import codex
 from coda.adapters import cursor
+from coda.adapters import hookfile
 from coda.extract import extractor
 from coda.plan import resolver
 from coda.plan.sources import plan_file
@@ -140,25 +142,43 @@ def _check(args: argparse.Namespace) -> int:
 _PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _hooks_target(args: argparse.Namespace) -> tuple[str, str]:
+    """Returns (hooks file path, host name) for the chosen host."""
+    if args.host == 'codex':
+        return codex.hooks_path(
+            None if args.user else os.path.abspath(args.project)), 'codex'
+    return os.path.join(os.path.abspath(args.project), '.claude',
+                        'settings.json'), 'cursor'
+
+
 def _install(args: argparse.Namespace) -> int:
     """Registers the Stop hook for hosts other than the Claude Code plugin."""
     hook = os.path.join(_PLUGIN_ROOT, 'bin', 'coda-hook')
-    project = os.path.abspath(args.project)
+    path, host = _hooks_target(args)
     try:
-        changed = cursor.install(project, hook)
-    except cursor.SettingsError as error:
+        if host == 'codex':
+            changed = codex.install(path, hook)
+        else:
+            changed = cursor.install(os.path.abspath(args.project), hook)
+    except hookfile.SettingsError as error:
         print(f'coda: {error}', file=sys.stderr)
         return 1
     print(f'{"Registered" if changed else "Already registered"}: Stop hook '
-          f'in {os.path.join(project, ".claude", "settings.json")}')
+          f'in {path}')
+    if host == 'codex' and changed:
+        print('Codex runs a hook only after you trust it: open /hooks in '
+              'Codex and trust the Coda hook. Coda does not bypass this.')
     return 0
 
 
 def _uninstall(args: argparse.Namespace) -> int:
-    project = os.path.abspath(args.project)
+    path, host = _hooks_target(args)
     try:
-        changed = cursor.uninstall(project)
-    except cursor.SettingsError as error:
+        if host == 'codex':
+            changed = codex.uninstall(path)
+        else:
+            changed = cursor.uninstall(os.path.abspath(args.project))
+    except hookfile.SettingsError as error:
         print(f'coda: {error}', file=sys.stderr)
         return 1
     print('Removed the Coda hook.' if changed else 'Nothing to remove.')
@@ -287,15 +307,22 @@ def build_parser() -> argparse.ArgumentParser:
     check.set_defaults(func=_check)
 
     install = commands.add_parser(
-        'install', help='register the hook for a project (Cursor)')
-    install.add_argument('--host', choices=['cursor'], default='cursor')
+        'install', help='register the hook for a project (Cursor or Codex)')
+    install.add_argument('--host', choices=['cursor', 'codex'],
+                         default='cursor')
     install.add_argument('--project', default=os.getcwd())
+    install.add_argument('--user', action='store_true',
+                         help='Codex only: register in the user-level '
+                              'hooks.json instead of the project')
     install.set_defaults(func=_install)
 
     uninstall = commands.add_parser(
         'uninstall', help='remove the hook added by `coda install`')
-    uninstall.add_argument('--host', choices=['cursor'], default='cursor')
+    uninstall.add_argument('--host', choices=['cursor', 'codex'],
+                           default='cursor')
     uninstall.add_argument('--project', default=os.getcwd())
+    uninstall.add_argument('--user', action='store_true',
+                           help='Codex only: the user-level hooks.json')
     uninstall.set_defaults(func=_uninstall)
 
     purge = commands.add_parser('purge', help='delete Coda\'s state directory')

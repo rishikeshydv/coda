@@ -1,4 +1,5 @@
-"""Host adapter for Claude Code Stop hooks.
+"""Host adapter for Claude Code Stop hooks (and Codex, which sends the
+same Stop fields).
 
 This is the only module allowed to read the agent's message or the session
 transcript (invariant 3). Everything downstream receives a `StopEvent` and
@@ -29,14 +30,18 @@ class StopEvent:
       stop_hook_active: The host's own "already continued once" flag. Coda
         keeps its own round count and does not rely on this.
       last_message: Text of the agent's final message, possibly ''.
+      permission_mode: The host's permission mode when it stopped ('plan'
+        while the session is still planning), or None if not reported.
     """
 
     __slots__ = ('session_id', 'cwd', 'stop_hook_active', 'last_message',
-                 'transcript_path')
+                 'transcript_path', 'permission_mode')
 
     def __init__(self, session_id: str, cwd: str, stop_hook_active: bool,
-                 last_message: str, transcript_path: str | None = None):
+                 last_message: str, transcript_path: str | None = None,
+                 permission_mode: str | None = None):
         self.transcript_path = transcript_path  # Adapter-private; not in ==.
+        self.permission_mode = permission_mode  # Adapter-private; not in ==.
         self.session_id = session_id
         self.cwd = cwd
         self.stop_hook_active = stop_hook_active
@@ -98,6 +103,9 @@ def parse_stop_event(raw: str) -> StopEvent | None:
         last_message=message[-_MAX_MESSAGE_CHARS:],
         transcript_path=(payload['transcript_path']
                          if isinstance(payload.get('transcript_path'), str)
+                         else None),
+        permission_mode=(payload['permission_mode']
+                         if isinstance(payload.get('permission_mode'), str)
                          else None),
     )
 
@@ -409,6 +417,15 @@ def _collect_ticket_refs(entry: object, cwd: str, named: list,
         return
     message = entry.get('message')
     content = message.get('content') if isinstance(message, dict) else None
+    payload = entry.get('payload')
+    if (entry.get('type') == 'response_item' and isinstance(payload, dict)
+            and payload.get('type') == 'message'
+            and payload.get('role') == 'user'):
+        # A Codex session file: user text is in `input_text` blocks.
+        for block in payload.get('content') or []:
+            if isinstance(block, dict) and block.get('type') == 'input_text':
+                _ticket_paths(str(block.get('text', '')), cwd, named)
+        return
     if entry.get('type') == 'user':
         blocks = ([{'type': 'text', 'text': content}]
                   if isinstance(content, str) else content)

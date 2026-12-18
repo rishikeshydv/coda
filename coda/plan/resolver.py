@@ -47,7 +47,7 @@ def resolve(event: claude_code.StopEvent,
     plans_dir, source = plan_file.plans_directory(event.cwd,
                                                   paths.claude_dir())
     signals = claude_code.read_plan_signals(event, plans_dir)
-    if signals.planning:
+    if signals.planning or event.permission_mode == 'plan':
         # Still planning: whatever the agent wrote is a proposal. Checking it
         # as finished work would block the agent for not having done what it
         # was only asked to plan.
