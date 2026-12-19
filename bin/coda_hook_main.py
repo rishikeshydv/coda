@@ -81,6 +81,10 @@ def _run() -> int:
     _debug_log('prefilter', session_id=event.session_id,
                claimed=decision.claimed, matches=list(decision.matches))
     if not decision.claimed:
+        from coda import telemetry
+        if telemetry.wants(telemetry.mode(event.cwd), telemetry.IDLE):
+            sys.stdout.write(telemetry.message(telemetry.idle_line()))
+            sys.stdout.flush()
         return 0
 
     from coda import pipeline  # Imported only once there is a claim to check.

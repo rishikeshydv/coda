@@ -15,6 +15,9 @@ def _never_touch_the_real_coda_home(tmp_path_factory, monkeypatch):
     """
     monkeypatch.setenv('CODA_HOME',
                        str(tmp_path_factory.mktemp('coda-home-guard')))
+    # Most tests assert on exactly what a block or release prints, so they run
+    # with the extra "what Coda did" lines off; telemetry tests turn them on.
+    monkeypatch.setenv('CODA_TELEMETRY', 'off')
 
 
 @pytest.fixture

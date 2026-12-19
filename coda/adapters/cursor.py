@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 
+from coda import telemetry
 from coda.adapters import hookfile
 
 SettingsError = hookfile.SettingsError
@@ -35,7 +36,7 @@ def install(project_dir: str, hook_path: str) -> bool:
       SettingsError: if the existing settings file is not valid JSON.
     """
     return hookfile.install(os.path.join(project_dir, _SETTINGS), hook_path,
-                            _TIMEOUT_SECONDS)
+                            _TIMEOUT_SECONDS, telemetry.STATUS_MESSAGE)
 
 
 def uninstall(project_dir: str) -> bool:

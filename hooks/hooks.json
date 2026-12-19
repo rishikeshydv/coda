@@ -6,7 +6,8 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/coda-hook\"",
-            "timeout": 1800
+            "timeout": 1800,
+            "statusMessage": "Coda: checking whether the work is done..."
           }
         ]
       }

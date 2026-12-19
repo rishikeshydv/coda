@@ -51,4 +51,6 @@ Sent back to the agent:
 
 ### Round 3: everything in the plan is now true
 exit code: 0
-(no output at all)
+
+Shown to the person:
+    Coda: checked 3 items, all met in 0.1s.

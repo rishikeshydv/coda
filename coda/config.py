@@ -7,6 +7,7 @@ import os
 from typing import TYPE_CHECKING
 
 from coda import commandline
+from coda import telemetry
 
 if TYPE_CHECKING:  # model imports config for its own annotations.
     from coda import model
@@ -65,6 +66,9 @@ class Config:
         advisory opinion on criteria nothing else can check. Never blocks.
         Off by default; the working-tree diff is sent to the model when on.
       judge_model: The model used for those opinions.
+      telemetry: What Coda says about itself to the person: 'all' (a line
+        after every turn, the default), 'claims' (only when a claim is
+        checked) or 'off'. See `coda.telemetry`.
     """
 
     def __init__(self):
@@ -85,6 +89,7 @@ class Config:
         self.test_command = None
         self.judge = False
         self.judge_model = 'claude-haiku-5-5'
+        self.telemetry = telemetry.DEFAULT_MODE
 
     def timeout_for_command(self, command: str) -> float:
         """Seconds a plan command may run, chosen by the tool it starts with.
@@ -168,6 +173,7 @@ def load(cwd: str) -> Config:
     for env_name, key in _ENV_KEYS.items():
         if env_name in os.environ:
             _assign(config, key, _FILE_KEYS[key], os.environ[env_name])
+    config.telemetry = telemetry.mode(cwd)
     config.budget_explicit = ('budget_seconds' in data
                               or 'CODA_BUDGET_SECONDS' in os.environ)
     return config

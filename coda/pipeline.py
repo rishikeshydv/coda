@@ -22,6 +22,7 @@ from coda import paths
 from coda import report as report_module
 from coda import safety
 from coda import session
+from coda import telemetry
 from coda.adapters import claude_code
 from coda.plan import resolver
 
@@ -119,7 +120,7 @@ def run(event: claude_code.StopEvent, deps: Deps | None = None) -> Outcome:
     except Exception:  # pylint: disable=broad-except
         # Isolation boundary: Coda's own bugs must not reach the host.
         safety.log_error(event.session_id, 'pipeline')
-        return Outcome()
+        return _line(telemetry.mode(event.cwd), telemetry.error_line())
 
 
 def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
@@ -130,12 +131,15 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
     shadow = config.mode == 'shadow'
     record = store.load(event.session_id)
     if record['released'] and not shadow:
-        return Outcome()
+        return _line(config.telemetry, telemetry.released_line())
 
     resolution = deps.resolve(event, record['plan'])
     if resolution.empty:
         _record_nothing_to_check(store, event, resolution.reason, shadow)
-        return Outcome()
+        if shadow:
+            return Outcome()
+        return _line(config.telemetry, telemetry.nothing_to_check_line(
+            resolution.reason))
     items, key = _punchlist(record, resolution, deps)
 
     budget = config.effective_budget(items)
@@ -165,7 +169,8 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
     if shadow:
         return Outcome()
     if not report.blockers:
-        return _advice_note(store, event.session_id, report)
+        return _success(store, event.session_id, report, verdicts, elapsed,
+                        config.telemetry)
     if releasing:
         if not emit_release:
             return Outcome()
@@ -279,18 +284,51 @@ def _history_entry(checked: _Round) -> dict:
     }
 
 
-def _advice_note(store: session.SessionStore, session_id: str,
-                 report: report_module.Report) -> Outcome:
-    """Tells the person, once, what a model thinks is unmet. Never the agent.
+def _line(setting: str, text: str, kind: str = telemetry.CLAIM) -> Outcome:
+    """Shows `text` to the person if the telemetry setting asks for it."""
+    if not telemetry.wants(setting, kind):
+        return Outcome()
+    return Outcome(stdout=telemetry.message(text))
 
-    Nothing blocked, so the agent is not sent back; but a model's opinion that
-    criteria look unmet is worth one line to the person, shown only when it
-    changes so repeated claims do not repeat it.
+
+def _success(store: session.SessionStore, session_id: str,
+             report: report_module.Report, verdicts: list[model.Verdict],
+             elapsed: float, setting: str) -> Outcome:
+    """Closes a claim that nothing blocked: a result line, plus a model note.
+
+    Nothing blocked, so the agent is never sent back. The person gets one line
+    saying what was checked (unless telemetry is off) and, if a model thinks
+    criteria are unmet, a sentence saying so.
+    """
+    parts = []
+    if telemetry.wants(setting, telemetry.CLAIM):
+        counts = {status: sum(1 for v in verdicts if v.status == status)
+                  for status in ('met', 'uncheckable', 'advisory')}
+        parts.append(telemetry.checked_line(
+            counts['met'], counts['uncheckable'], counts['advisory'],
+            elapsed))
+    advice = _advice_sentence(store, session_id, report)
+    if advice:
+        parts.append(advice)
+    if not parts:
+        return Outcome()
+    return Outcome(stdout=telemetry.message(' '.join(parts)))
+
+
+def _advice_sentence(store: session.SessionStore, session_id: str,
+                     report: report_module.Report) -> str:
+    """Says, once per distinct finding, what a model thinks is unmet.
+
+    A model's opinion that criteria look unmet is worth a sentence to the
+    person, shown only when it changes so repeated claims do not repeat it.
+
+    Returns:
+      The sentence, or '' if there is no model opinion or it was already shown.
     """
     advice = [(item, verdict) for item, verdict in report.warnings
               if verdict.check_kind == 'judge']
     if not advice:
-        return Outcome()
+        return ''
     fingerprint = hashlib.sha256(json.dumps(
         [[item.id, verdict.observed] for item, verdict in advice]
     ).encode('utf-8')).hexdigest()[:16]
@@ -304,14 +342,13 @@ def _advice_note(store: session.SessionStore, session_id: str,
 
     store.update(session_id, mark)
     if not is_new:
-        return Outcome()
+        return ''
     ids = ', '.join(item.id for item, _ in advice)
     count = len(advice)
     noun = 'criterion' if count == 1 else 'criteria'
-    return Outcome(stdout=json.dumps({'systemMessage': (
-        f"Coda (a model's opinion, not a check, and it can be wrong): "
-        f'{count} {noun} may not be met ({ids}). The agent was not sent '
-        f'back. See `coda log`.')}))
+    return (f"Coda (a model's opinion, not a check, and it can be wrong): "
+            f'{count} {noun} may not be met ({ids}). The agent was not sent '
+            f'back. See `coda log`.')
 
 
 def _block(report: report_module.Report,

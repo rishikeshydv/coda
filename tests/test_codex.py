@@ -88,8 +88,10 @@ def test_the_hook_is_written_in_codexs_documented_format(tmp_path):
     assert codex.install(str(path), '/opt/coda/bin/coda-hook') is True
     data = json.loads(path.read_text())
     handler = data['hooks']['Stop'][0]['hooks'][0]
-    assert handler == {'type': 'command',
-                       'command': '/opt/coda/bin/coda-hook', 'timeout': 1800}
+    assert handler == {
+        'type': 'command', 'command': '/opt/coda/bin/coda-hook',
+        'timeout': 1800,
+        'statusMessage': 'Coda: checking whether the work is done...'}
     assert 'matcher' not in data['hooks']['Stop'][0]   # Stop has no matcher.
 
 

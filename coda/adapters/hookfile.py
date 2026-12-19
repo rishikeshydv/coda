@@ -21,13 +21,15 @@ class SettingsError(Exception):
     """The hooks file exists but cannot be safely edited."""
 
 
-def install(path: str, hook_path: str, timeout: int) -> bool:
+def install(path: str, hook_path: str, timeout: int,
+            status_message: str) -> bool:
     """Registers the Stop hook in the JSON file at `path`.
 
     Args:
       path: The hooks file (created if missing).
       hook_path: Absolute path of bin/coda-hook.
       timeout: Seconds the host may wait for the hook.
+      status_message: The spinner label the host shows while the hook runs.
 
     Returns:
       True if the file changed, False if the hook was already registered.
@@ -40,7 +42,8 @@ def install(path: str, hook_path: str, timeout: int) -> bool:
     if any(_is_ours(entry) for entry in stop):
         return False
     stop.append({'hooks': [{'type': 'command', 'command': hook_path,
-                            'timeout': timeout}]})
+                            'timeout': timeout,
+                            'statusMessage': status_message}]})
     _save(path, settings)
     return True
 

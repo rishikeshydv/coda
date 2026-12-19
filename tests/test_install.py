@@ -164,7 +164,11 @@ def test_hook_runs_from_a_bare_install(installed, tmp_path):
     result = subprocess.run([str(installed / 'bin' / 'coda-hook')],
                             input=payload, text=True, capture_output=True,
                             env=_bare_env(tmp_path), timeout=60, check=False)
-    assert (result.returncode, result.stdout, result.stderr) == (0, '', '')
+    assert (result.returncode, result.stderr) == (0, '')
+    # A claim with no plan: Coda says so to the person, as valid hook JSON.
+    output = json.loads(result.stdout)
+    assert list(output) == ['systemMessage']
+    assert 'no approved plan or tickets' in output['systemMessage']
 
 
 def test_coda_doctor_runs_from_a_bare_install(installed, tmp_path):

@@ -49,6 +49,8 @@ def _doctor(args: argparse.Namespace) -> int:
     budget_note = ('' if config.budget_explicit
                    else ' (grows with the slowest tool the plan names)')
     print(f'mode:            {config.mode}  ({mode_note})')
+    print(f'telemetry:       {config.telemetry}  '
+          f'({_TELEMETRY_NOTES[config.telemetry]})')
     print(f'languages:       {", ".join(detected) or "none detected"}')
     print(f'time limits:     {limits + "; " if limits else ""}'
           f'other checks {config.check_timeout:g}s each')
@@ -200,6 +202,10 @@ def _purge(args: argparse.Namespace) -> int:
     return 0
 
 
+_TELEMETRY_NOTES = {
+    'all': 'a line to you after every turn',
+    'claims': 'a line to you only when a claim is checked',
+    'off': 'no extra lines; blocks and releases are still shown'}
 _OUTCOME_LABELS = {'shadow-block': 'would BLOCK (shadow)',
                    'silent': 'SILENT', 'block': 'BLOCK',
                    'release': 'RELEASE'}
