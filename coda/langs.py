@@ -95,6 +95,44 @@ def read_text(path: str) -> str | None:
         return None
 
 
+def locate(root: str, relative: str) -> str | None:
+    """Finds a path a plan named, even if it is named loosely.
+
+    Plans write `packages/x/mod.py` from the repository root, or just
+    `test_a.py`, or a path relative to some package. The exact path wins;
+    otherwise the first file or folder under `root` whose path ends with
+    `relative` is used.
+
+    Args:
+      root: The project root.
+      relative: The path as the plan wrote it.
+
+    Returns:
+      The path relative to `root`, or None if nothing matches.
+    """
+    wanted = relative.strip('/')
+    if not wanted:
+        return None
+    full = inside(root, wanted)
+    if full is None:
+        return None
+    if os.path.exists(full):
+        return wanted
+    suffix = '/' + wanted
+    seen = 0
+    for directory, dirnames, names in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for name in sorted(dirnames) + sorted(names):
+            seen += 1
+            if seen > 2 * _MAX_FILES:
+                return None
+            candidate = os.path.relpath(os.path.join(directory, name), root)
+            candidate = candidate.replace(os.sep, '/')
+            if candidate == wanted or candidate.endswith(suffix):
+                return candidate
+    return None
+
+
 def inside(root: str, relative: str) -> str | None:
     """Returns the absolute path of `relative`, or None if it escapes `root`."""
     full = os.path.normpath(os.path.join(root, relative))

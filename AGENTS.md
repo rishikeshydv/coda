@@ -66,7 +66,8 @@ claude plugin validate .           # after changing .claude-plugin/ or hooks/ (n
 2. No model in the *blocking* path. A model may add advisory opinions
    (`coda/judge.py`, opt-in) but can never block; see `docs/adr/0003`.
 3. Nothing below `coda/adapters/` reads the agent's words.
-4. Silent on success.
+4. Quiet toward the agent on success: the person gets one line saying
+   what Coda did (`coda/telemetry.py`); the agent gets nothing.
 5. Bounded rounds and time.
 6. Standard library only, in anything the hook runs. Python 3.9 compatible.
 

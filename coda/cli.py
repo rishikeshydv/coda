@@ -121,7 +121,8 @@ def _check(args: argparse.Namespace) -> int:
                   '(Try `coda doctor`, or pass --plan FILE.)')
             return 0
         items = extract.punchlist_for(resolution)
-    context = model.CheckContext(root=cwd, config=config)
+    context = model.CheckContext(root=paths.project_root(cwd),
+                                 config=config, cwd=cwd)
     verdicts = engine.run_checks(items, context)
     by_id = {verdict.item_id: verdict for verdict in verdicts}
     blocking = 0

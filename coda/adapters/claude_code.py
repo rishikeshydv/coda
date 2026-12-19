@@ -12,6 +12,8 @@ import json
 import os
 import re
 
+from coda import paths
+
 _STOP_EVENT_NAME = 'Stop'
 _TRANSCRIPT_TAIL_BYTES = 512 * 1024
 _MAX_MESSAGE_CHARS = 100_000
@@ -475,11 +477,16 @@ def _ticket_paths(text: str, cwd: str, found: list) -> None:
 
 
 def _existing(raw: str, cwd: str, exists) -> str | None:
+    """Resolves a ticket path from the agent's folder or a parent of it."""
     path = os.path.expanduser(raw)
-    if not os.path.isabs(path):
-        path = os.path.join(cwd, path)
-    path = os.path.normpath(path)
-    return path if exists(path) else None
+    if os.path.isabs(path):
+        path = os.path.normpath(path)
+        return path if exists(path) else None
+    for directory in paths.ancestors(cwd) if cwd else []:
+        candidate = os.path.normpath(os.path.join(directory, path))
+        if exists(candidate):
+            return candidate
+    return None
 
 
 def _result_text(block: dict) -> str:

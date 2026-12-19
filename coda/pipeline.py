@@ -150,8 +150,9 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
 
     start = deps.monotonic()
     deadline = start + min(max(remaining, 0.0), config_module.MAX_RUN_SECONDS)
-    context = model.CheckContext(root=event.cwd, config=config,
-                                 deadline=deadline)
+    context = model.CheckContext(root=paths.project_root(event.cwd),
+                                 config=config, deadline=deadline,
+                                 cwd=event.cwd)
     verdicts = deps.engine(items, context)
     judge_cache = dict(record['judge_cache'])
     verdicts = deps.judge(items, verdicts, context, judge_cache)

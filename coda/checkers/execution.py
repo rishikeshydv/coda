@@ -86,7 +86,21 @@ def check(check: model.Check, item: model.PunchlistItem,
     # Slightly under the engine's own limit for this tool, so the process
     # group is killed cleanly here before the engine gives up on the thread.
     timeout = max(1.0, context.config.timeout_for_command(command) * 0.9)
-    return _run(argv, context.root, timeout)
+    return _run(argv, _working_dir(context, argv), timeout)
+
+
+def _working_dir(context: model.CheckContext, argv: list[str]) -> str:
+    """Chooses where a plan's command runs: the agent's folder, usually.
+
+    `make` is the exception: a Makefile normally sits at the project root, so
+    if the agent's folder has none, the root is used.
+    """
+    folder = context.cwd or context.root
+    if os.path.basename(argv[0]) == 'make' and not any(
+            os.path.exists(os.path.join(folder, name))
+            for name in ('Makefile', 'makefile', 'GNUmakefile')):
+        return context.root
+    return folder
 
 
 _CANNOT_RUN = ('No module named pytest', 'command not found',

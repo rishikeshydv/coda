@@ -67,7 +67,8 @@ def resolve(event: claude_code.StopEvent,
     if not tickets and event.cwd:
         # Nothing the session was handed: fall back to guessing from the
         # branch name, as before.
-        tickets = ticket_source.fetch_tickets(event.cwd)
+        tickets = ticket_source.fetch_tickets(
+            paths.project_root(event.cwd))
     resolution = Resolution(plan, tickets, plans_dir, source, changed)
     if resolution.empty:
         resolution.reason = 'no-plan'

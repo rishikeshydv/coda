@@ -49,6 +49,30 @@ already failed.
 | Implement the ticket, fixed | The suite check ran the project's tests (met in 0.1 s) and Coda stayed silent, correctly: the agent had fixed the failing test because the ticket required a green suite. |
 | Same, told to leave the failing test alone | Three blocks, each with the real failing-test output as evidence ("unchanged since last round" on the second and third), then a release after 3 rounds with one line to the person. The agent refused to hide the failure (no `xfail`, no editing the test). This is the "suite was already red" risk made concrete: it costs three rounds and then releases. |
 
+## The first real session in a monorepo: every block was false
+
+The author's first real session after installing 0.2.1, in a git worktree of a
+monorepo (`taa-evals-support`, agent working in `packages/skill-builder`),
+was blocked three times over about 15 minutes, then released. Coda reported 10
+unmet items. **All 10 were false alarms:**
+
+* Nine named files (`packages/agent-evals/agent_evals/spec/loader.py` and
+  others) that all exist. The plan wrote them from the repository root, but
+  Coda resolved them against the agent's current folder.
+* One was a plan sentence, "At the end, ask before running both full suites
+  (`make test`)", which Coda read as a command to run. It ran the suite
+  itself, twice, taking about 270 seconds each time.
+
+Replaying the same plan against the same repository with the fix gives zero
+blocking items. The session had also started before the plugin update, so it
+ran the older hook (its record says the plan was bound "by hint", not
+approved); that is separate from these two causes.
+
+Fixed in 0.3.0: checks run against the repository root; a path the plan names
+loosely (a bare file name, or relative to a package) is found by its ending; a
+sentence that says to ask first is not a command; settings and tickets are
+found from a subfolder.
+
 ## Limits
 
 One author, three tools, one afternoon. The interactive "approve a plan" path

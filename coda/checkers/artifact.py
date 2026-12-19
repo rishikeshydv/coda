@@ -51,8 +51,14 @@ def _check_file(params: dict, root: str):
     if params.get('expect') == 'absent':
         return (('unmet', f'{path} still exists') if exists
                 else ('met', f'{path} does not exist'))
-    return (('met', f'{path} exists') if exists
-            else ('unmet', f'{path} does not exist'))
+    if exists:
+        return 'met', f'{path} exists'
+    # A plan may name the path from another base than the one Coda knows (a
+    # package folder, or just a file name), so look for it by its ending.
+    located = langs.locate(root, path)
+    if located:
+        return 'met', f'{path} exists (found at {located})'
+    return 'unmet', f'{path} does not exist'
 
 
 def _check_symbol(params: dict, kind: str, root: str):
@@ -65,7 +71,11 @@ def _check_symbol(params: dict, kind: str, root: str):
         if full is None:
             return 'uncheckable', f'{path!r} is outside the repository'
         if not os.path.isfile(full):
-            return 'unmet', f'{path} does not exist, so {name} cannot'
+            located = langs.locate(root, path)
+            full = langs.inside(root, located) if located else None
+            if full is None or not os.path.isfile(full):
+                return 'unmet', f'{path} does not exist, so {name} cannot'
+            path = located
         if languages.for_path(path) is None:
             return 'uncheckable', (f'{path} is not a language Coda can '
                                    'read, so it cannot look for symbols')

@@ -102,12 +102,16 @@ class CheckContext:
       deadline: time.monotonic() value after which no check may start, or
         None for no limit.
       changes: The working tree's changes, or None if not computed yet.
+      cwd: The folder the agent was working in, which may be a package inside
+        `root` (the project root). Plans name files from the root; commands
+        usually run from here. None means the same as `root`.
     """
 
     root: str
     config: config_module.Config
     deadline: float | None = None
     changes: diff.ChangeSet | None = None
+    cwd: str | None = None
 
     def changeset(self) -> diff.ChangeSet:
         """Returns the working tree's ChangeSet, computed once on demand."""

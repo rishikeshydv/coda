@@ -7,6 +7,30 @@ hand.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- Coda now tells you what it did after every turn: a spinner label while the
+  hook runs ("Coda: checking whether the work is done...") and one closing
+  line, shown to you only (Claude Code prints it as "Stop says: ..."), such as
+  "Coda: checked 4 items, all met in 0.4s." or "no completion claim this
+  turn". Set `telemetry` to `all` (default), `claims` or `off`. Shadow mode
+  stays silent. Also registered for Codex and Cursor. See `docs/adr/0005`.
+
+### Fixed
+
+- **Monorepos.** When the agent worked in a package folder, Coda looked for
+  every file the plan named relative to that folder, so files named from the
+  repository root were reported missing. In the author's first real session
+  all 10 blocks were this. Checks now run against the repository root, a path
+  named loosely (a bare file name, or relative to a package) is found by its
+  ending, `make` falls back to the root Makefile, and `.coda.json` and ticket
+  files are found from a subfolder.
+- A plan sentence that says to ask first ("ask before running `make test`",
+  "only if needed, run ...") is no longer treated as a command to run. It had
+  run a 270-second test suite twice.
+
 ## [0.2.1] - 2026-12-17
 
 ### Fixed
@@ -122,6 +146,7 @@ First version. There is no git tag for it yet (see [RELEASING.md](RELEASING.md))
   names such as `RevisionView<'a>`.
 
 [Unreleased]: https://github.com/rishikeshydv/coda/compare/main...HEAD
+[0.3.0]: https://github.com/rishikeshydv/coda/commits/main
 [0.2.1]: https://github.com/rishikeshydv/coda/commits/main
 [0.2.0]: https://github.com/rishikeshydv/coda/commits/main
 [0.1.0]: https://github.com/rishikeshydv/coda/commits/main

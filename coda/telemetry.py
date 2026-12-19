@@ -10,8 +10,9 @@ the hook registration ("Coda: checking whether the work is done..."). A hook
 cannot stream progress lines while it works, so that label plus the closing
 line are the whole timeline.
 
-This module imports only `json` and `os`: it is on the path of every turn,
-including the ones where the agent claimed nothing, and must stay cheap.
+This module imports only `json`, `os` and `coda.paths`: it is on the path of
+every turn, including the ones where the agent claimed nothing, and must stay
+cheap.
 
 Setting `telemetry` (`.coda.json`, or `CODA_TELEMETRY`):
 
@@ -24,6 +25,8 @@ from __future__ import annotations
 
 import json
 import os
+
+from coda import paths
 
 MODES = ('all', 'claims', 'off')
 DEFAULT_MODE = 'all'
@@ -43,10 +46,11 @@ def mode(cwd: str) -> str:
       'all', 'claims' or 'off'. An invalid value is ignored, never an error.
     """
     value = os.environ.get('CODA_TELEMETRY')
-    if value is None and cwd:
+    settings_path = paths.find_up(cwd, '.coda.json') if (
+        value is None and cwd) else None
+    if settings_path:
         try:
-            with open(os.path.join(cwd, '.coda.json'), 'r',
-                      encoding='utf-8') as settings:
+            with open(settings_path, 'r', encoding='utf-8') as settings:
                 value = json.load(settings).get('telemetry')
         except (OSError, ValueError, AttributeError):
             value = None
@@ -111,6 +115,6 @@ def released_line() -> str:
 
 
 def error_line() -> str:
-    """The line for a check that failed inside Coda (the agent is unaffected)."""
+    """The line for a check that failed inside Coda; the agent is unaffected."""
     return ('Coda: hit an internal problem and skipped this check; the agent '
             'was not affected. See errors.log in Coda\'s home folder.')

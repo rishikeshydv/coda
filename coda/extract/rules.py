@@ -96,6 +96,13 @@ _SUITE_GREEN = re.compile(
     r'|\b(?:all|existing)\s+(?:the\s+)?tests?\s+'
     r'(?:(?:are|is|now|still)\s+)*(?:green|pass(?:es|ing)?)\b'
     r'|^\W*tests?\s+(?:pass|are\s+green)\b', re.IGNORECASE)
+# A sentence that says to ask first, or that makes running optional, is an
+# instruction to the agent about how to behave, not a command to verify.
+_ASKS_FIRST = re.compile(
+    r'\b(?:ask(?:ing)?|confirm|check)\b[^.;\n]{0,40}\bbefore\b'
+    r'|\bbefore\s+(?:you\s+)?(?:run|running|executing)\b'
+    r'|\b(?:only\s+if|if\s+(?:needed|asked|necessary)|when\s+asked'
+    r'|on\s+request|optionally)\b', re.IGNORECASE)
 _RUNNERS = frozenset({
     'pytest', 'python', 'python3', 'npm', 'npx', 'pnpm', 'yarn', 'uv', 'make',
     'ruff', 'mypy', 'go', 'cargo', 'tox', 'nox', 'node', 'tsc', 'jest',
@@ -267,7 +274,7 @@ def _checks_for(text: str, commands: list[str], paths: list[str],
     wire = bool(_WIRE.search(text))
 
     checks = []
-    if commands and _RUN.search(text):
+    if commands and _RUN.search(text) and not _ASKS_FIRST.search(text):
         checks += [model.Check('execution', {'command': c}) for c in commands]
     removed = _REMOVE_OBJECT.match(text)
     for path in paths:

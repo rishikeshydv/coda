@@ -96,8 +96,35 @@ On every Stop event:
    what was still unmet.
 
 Rules that never bend: any error or timeout exits 0; no model in the
-blocking path; nothing below the host adapter reads the agent's words; silent on
-success; bounded rounds and time; standard library only on the hook path.
+blocking path; nothing below the host adapter reads the agent's words; quiet
+toward the agent on success (the person gets one line, the agent gets
+nothing); bounded rounds and time; standard library only on the hook path.
+
+## What you will see
+
+Coda runs after every agent turn, so it tells *you* what it did each time. It
+never tells the agent anything unless it blocks.
+
+* **While it runs**, Claude Code (and Codex) show the spinner label "Coda:
+  checking whether the work is done...".
+* **When it finishes**, one line appears in the terminal, shown to you only:
+
+| Turn | The line |
+|---|---|
+| The agent did not claim to be done | `Coda: no completion claim this turn, nothing to check.` |
+| A claim, checked, nothing unmet | `Coda: checked 4 items, all met (2 could not be checked) in 0.4s.` |
+| A claim, still in plan mode | `Coda: still in plan mode, so nothing to check yet (...)` |
+| A claim, no approved plan or tickets | `Coda: saw a completion claim, but found no approved plan or tickets ...` |
+| A claim, something unmet | `Coda sent the agent back: 3 plan items still unmet.` |
+| Coda gave up after its round limit | `Coda stopped checking because it reached 3 rounds. Still unmet: ...` |
+| Coda failed internally | `Coda: hit an internal problem and skipped this check; the agent was not affected ...` |
+
+Claude Code shows these as "Stop says: ...". A hook cannot print live progress
+while it works, so the spinner label and the closing line are the whole
+timeline. Set `"telemetry": "claims"` to hear only about claims, or `"off"` for
+no extra lines (blocks and releases are always shown). Shadow mode stays
+silent. `coda doctor` shows the setting. See
+[docs/adr/0005](docs/adr/0005-coda-tells-the-person-what-it-did-after-every-turn.md).
 
 ## Languages
 
@@ -184,13 +211,14 @@ Optional `.coda.json` in the repository root (all keys optional):
   "mode": "enforce",
   "test_command": ["make", "test"],
   "judge": false,
-  "judge_model": "claude-haiku-5-5"
+  "judge_model": "claude-haiku-5-5",
+  "telemetry": "all"
 }
 ```
 
 Environment overrides: `CODA_MAX_ROUNDS`, `CODA_BUDGET_SECONDS`,
 `CODA_CHECK_TIMEOUT`, `CODA_SENSITIVITY`, `CODA_BLOCK_MODE`, `CODA_MODE`,
-`CODA_JUDGE`, `CODA_JUDGE_MODEL`, `CODA_HOME`
+`CODA_JUDGE`, `CODA_JUDGE_MODEL`, `CODA_TELEMETRY`, `CODA_HOME`
 (state, default `~/.coda`), `CODA_DEBUG=1` (log what the hook saw and decided
 to `$CODA_HOME/debug.log`).
 

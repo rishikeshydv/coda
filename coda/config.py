@@ -7,6 +7,7 @@ import os
 from typing import TYPE_CHECKING
 
 from coda import commandline
+from coda import paths
 from coda import telemetry
 
 if TYPE_CHECKING:  # model imports config for its own annotations.
@@ -149,7 +150,8 @@ def load(cwd: str) -> Config:
     not break a session.
     """
     config = Config()
-    data = _read_json(os.path.join(cwd, '.coda.json')) if cwd else {}
+    settings_path = paths.find_up(cwd, '.coda.json') if cwd else None
+    data = _read_json(settings_path) if settings_path else {}
     for key, kind in _FILE_KEYS.items():
         if key in data:
             _assign(config, key, kind, data[key])
