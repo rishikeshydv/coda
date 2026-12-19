@@ -96,7 +96,9 @@ def _show(label: str, result, scrub: str = '') -> None:
     if result.stdout:
         data = json.loads(result.stdout)
         if 'systemMessage' in data:
-            print(f'\nShown to the person:\n    {data["systemMessage"]}')
+            shown = '\n'.join('    ' + line for line in
+                              data['systemMessage'].splitlines())
+            print(f'\nShown to the person:\n{shown}')
         if 'reason' in data:
             print('\nSent back to the agent:')
             for line in data['reason'].splitlines():

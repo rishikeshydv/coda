@@ -107,23 +107,45 @@ never tells the agent anything unless it blocks.
 
 * **While it runs**, Claude Code (and Codex) show the spinner label "Coda:
   checking whether the work is done...".
-* **When it finishes**, one line appears in the terminal, shown to you only:
+* **When it finishes**, a few plain sentences appear in the terminal, shown to
+  you only. Claude Code prints each line after "Stop says:".
 
-| Turn | The line |
+After a turn where the agent did not say it was done:
+
+```
+Coda: the agent didn't say it was done, so there was nothing to check.
+```
+
+After a claim that was checked (a real session, with two items confirmed):
+
+```
+Coda checked the work against the plan (5s).
+Confirmed: The whole suite is green.
+Claude read the changes for 3 descriptive items: 2 look done. Doesn't look
+done: Accented letters are kept, so "Cafe au lait" and "Café au lait" give
+different slugs (the regex [^a-z0-9] drops accented letters).
+```
+
+Every kind of thing in the plan gets a sentence and a reason:
+
+| Sentence | Means |
 |---|---|
-| The agent did not claim to be done | `Coda: no completion claim this turn, nothing to check.` |
-| A claim, checked, nothing unmet | `Coda: checked 4 items, all met (2 could not be checked) in 0.4s.` |
-| A claim, still in plan mode | `Coda: still in plan mode, so nothing to check yet (...)` |
-| A claim, no approved plan or tickets | `Coda: saw a completion claim, but found no approved plan or tickets ...` |
-| A claim, something unmet | `Coda sent the agent back: 3 plan items still unmet.` |
-| Coda gave up after its round limit | `Coda stopped checking because it reached 3 rounds. Still unmet: ...` |
-| Coda failed internally | `Coda: hit an internal problem and skipped this check; the agent was not affected ...` |
+| `Confirmed: ...` | A check proved it. Names the item in the plan's own words. |
+| `Possibly not done: ... Coda is only inferring that from the plan, so it didn't block.` | Something looks missing, but the plan did not name it clearly enough to block on. |
+| `Couldn't verify: ... (it timed out after 108s)` | Coda tried and could not decide, and says why: a server that never stops, chained commands, a command that is not installed. |
+| `Couldn't check 2 items: they describe code or behaviour...` | Nothing in the item names a file, function or command. |
+| `Claude read the changes for N items: M look done. Doesn't look done: ...` | The model's read (see below); advisory only. |
 
-Claude Code shows these as "Stop says: ...". A hook cannot print live progress
-while it works, so the spinner label and the closing line are the whole
-timeline. Set `"telemetry": "claims"` to hear only about claims, or `"off"` for
-no extra lines (blocks and releases are always shown). Shadow mode stays
-silent. `coda doctor` shows the setting. See
+Other turns: `Coda: you're still planning, so there's nothing to check yet`,
+`Coda: the agent said it was done, but there is no approved plan or ticket`,
+`Coda sent the agent back. Still not done: ...`, `Coda stopped checking because
+it reached 3 rounds`, and `Coda hit an internal problem and skipped this check`.
+`coda log` keeps the same text for every claim.
+
+A hook cannot print live progress while it works, so the spinner label and the
+closing lines are the whole timeline. Set `"telemetry": "claims"` to hear only
+about claims, or `"off"` for no extra lines (blocks and releases are always
+shown). Shadow mode stays silent. `coda doctor` shows the setting. See
 [docs/adr/0005](docs/adr/0005-coda-tells-the-person-what-it-did-after-every-turn.md).
 
 ## Languages
@@ -210,7 +232,7 @@ Optional `.coda.json` in the repository root (all keys optional):
   "block_mode": "json",
   "mode": "enforce",
   "test_command": ["make", "test"],
-  "judge": false,
+  "judge": "auto",
   "judge_model": "claude-haiku-5-5",
   "telemetry": "all"
 }
@@ -222,33 +244,41 @@ Environment overrides: `CODA_MAX_ROUNDS`, `CODA_BUDGET_SECONDS`,
 (state, default `~/.coda`), `CODA_DEBUG=1` (log what the hook saw and decided
 to `$CODA_HOME/debug.log`).
 
-## Model judge (optional, advisory only)
+## Claude's read on prose criteria (on by default, advisory only)
 
 Tickets are usually written as behaviour ("reports are named by what they
-are"), with no file or command to check. If you turn the judge on, a model
-reads your working-tree diff and says, for each such criterion, whether the
-change looks like it meets it. Its answer is **only an opinion**: it can never
-block the agent. When nothing else blocks, you get one line ("a model's
-opinion, not a check ... see `coda log`"); the agent is left alone. See
-[docs/adr/0003](docs/adr/0003-a-model-may-comment-but-never-block.md).
+are"), with no file or command to check. For those, Coda asks Claude to read
+your working-tree diff and say whether each criterion looks met. By default
+it does this by running `claude -p`, the Claude Code you already use and are
+logged in to, so **no API key is needed**. The call is slimmed down (no tools,
+skills or plugins, the Haiku model): in testing it took 2 to 5 seconds and cost
+a fraction of a cent.
+
+Its answer is **only an opinion**: it can never block the agent, and the
+summary says so ("Claude read the changes for 3 descriptive items: 2 look
+done"). If it cannot ask (not logged in, no network, a timeout), you get a
+sentence saying that, and nothing else changes. See
+[docs/adr/0003](docs/adr/0003-a-model-may-comment-but-never-block.md) and
+[docs/adr/0006](docs/adr/0006-the-judge-uses-your-own-claude-login-and-is-on-by-default.md).
 
 ```
-{"judge": true}                      # in .coda.json
+{"judge": "auto"}      # in .coda.json: auto (default) | claude | api | off
 ```
 
-and an Anthropic API key, from `ANTHROPIC_API_KEY` or a `.env` file in the
-project root (or `~/.coda/.env`):
+* `auto`: your `claude` command if installed, else the API if a key exists.
+* `claude`: only your `claude` login. `api`: only the Anthropic API, with
+  `ANTHROPIC_API_KEY` from the environment or a `.env` file in the project (or
+  `~/.coda/.env`); make sure `.env` is in your `.gitignore`.
+* `off` turns it off. `coda doctor` shows what it will do.
 
-```
-ANTHROPIC_API_KEY=sk-ant-...
-```
-
-Make sure `.env` is in your `.gitignore`. What leaves your machine: only when
-the judge is on, the criteria text and the diff (capped at 40 KB; files that
-look like secrets, such as `.env`, keys and anything named like a credential,
-are never included). The key is never logged or recorded. If there is no key,
-no network, or a bad reply, there is simply no opinion. It uses `urllib` from
-the standard library, and it is the only place Coda touches the network.
+**What leaves your machine:** when the judge runs, the text of the criteria
+and your working-tree diff (capped at 40 KB; files that look like secrets, such
+as `.env`, keys and anything named like a credential, are never included) go to
+Anthropic, through your Claude Code account or your API key. It only runs when
+some item could not be checked any other way and there is something changed.
+The nested run starts in an empty folder with hooks disabled, never reads the
+diff from the command line, and leaves no session file. An API key is never
+logged or recorded.
 
 ## Shadow mode: try it before you trust it
 

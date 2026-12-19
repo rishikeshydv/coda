@@ -16,7 +16,7 @@ The repository contains only pytest.ini. Nothing was built.
 exit code: 0
 
 Shown to the person:
-    Coda sent the agent back: 3 plan items still unmet.
+    Coda sent the agent back. Still not done: Add slugify() to text.py and use it in app.py; Add test_slugify in tests/test_text.py; Run python -m pytest -q and confirm it passes.
 
 Sent back to the agent:
     Coda found work from the plan that is not done yet.
@@ -37,7 +37,7 @@ Sent back to the agent:
 exit code: 0
 
 Shown to the person:
-    Coda sent the agent back: 1 plan item still unmet.
+    Coda sent the agent back. Still not done: Add slugify() to text.py and use it in app.py.
 
 Sent back to the agent:
     Coda found work from the plan that is not done yet.
@@ -53,4 +53,5 @@ Sent back to the agent:
 exit code: 0
 
 Shown to the person:
-    Coda: checked 3 items, all met in 0.1s.
+    Coda checked the work against the plan.
+    Confirmed: Add slugify() to text.py and use it in app.py; Add test_slugify in tests/test_text.py; Run python -m pytest -q and confirm it passes.

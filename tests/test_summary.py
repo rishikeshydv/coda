@@ -130,7 +130,7 @@ def test_an_item_the_model_could_not_decide_is_counted_not_hidden():
     verdicts = [_verdict('p1', 'uncheckable', opinion='met'),
                 _verdict('p2', 'uncheckable', opinion='unclear')]
     text = summary.summarize(items, verdicts, 1.0)
-    assert '1 looks done, 1 it couldn\'t tell' in text
+    assert "1 looks done, and Claude couldn't tell for 1" in text
 
 
 def test_extra_notes_are_appended():

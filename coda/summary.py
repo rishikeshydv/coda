@@ -142,7 +142,7 @@ def _opinion_line(liked: list, disliked: list, unsure: int) -> str:
     text = (f'Claude read the changes for {reviewed} descriptive {noun}: '
             f'{len(liked)} {verb} done')
     if unsure:
-        text += f", {unsure} it couldn't tell"
+        text += f", and Claude couldn't tell for {unsure}"
     if disliked:
         listed = _listed(disliked, lambda item, v: _opinion_why(v))
         text += f". Doesn't look done: {listed}"

@@ -81,11 +81,11 @@ The check an agent runs on its own work, before it says it is done, against its 
 _Avoid_: verification step, final test
 
 **Turn line**:
-The one line Coda shows the person after every agent turn saying what it did and how it came out. It is shown to the person only; the agent never sees it, and only a block or a release is ever sent to the agent.
+The few plain sentences Coda shows the person after every agent turn saying what it did and how it came out. It is shown to the person only; the agent never sees it, and only a block or a release is ever sent to the agent.
 _Avoid_: log line, notification, status
 
 **Judge**:
-An optional model that gives an advisory opinion on criteria nothing else can check. Its opinion is shown as such and can never block.
+A model (the person's own Claude Code, run headless) that gives an advisory opinion on criteria nothing else can check. Its opinion is shown as such and can never block.
 _Avoid_: reviewer, grader
 
 **Enforce mode**:

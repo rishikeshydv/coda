@@ -64,7 +64,8 @@ claude plugin validate .           # after changing .claude-plugin/ or hooks/ (n
 
 1. Fail open: any error or timeout exits 0.
 2. No model in the *blocking* path. A model may add advisory opinions
-   (`coda/judge.py`, opt-in) but can never block; see `docs/adr/0003`.
+   (`coda/judge.py`, on by default) but can never block; see
+   `docs/adr/0003` and `docs/adr/0006`.
 3. Nothing below `coda/adapters/` reads the agent's words.
 4. Quiet toward the agent on success: the person gets one line saying
    what Coda did (`coda/telemetry.py`); the agent gets nothing.

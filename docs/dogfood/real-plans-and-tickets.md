@@ -73,6 +73,25 @@ loosely (a bare file name, or relative to a package) is found by its ending; a
 sentence that says to ask first is not a command; settings and tickets are
 found from a subfolder.
 
+## Making the summary honest and using the agent's own model
+
+The author's next real session printed "checked 2 items, all met (6 could not
+be checked) in 108.0s". Coda's own record showed that was wrong: one inferred
+item looked unmet and one failed to run (a `uvicorn ... --reload` server that
+Coda ran until its time limit). The six unchecked items were five prose
+descriptions and one chained command. The line is rewritten to say each of
+those, in plain words, with a reason.
+
+A nested `claude -p` run from inside a hook was tested before building on it:
+it works with the existing login (no API key in the environment), took 4.3 s
+unslimmed and about 2 s slimmed, and the cost estimate fell from $0.089 to
+$0.0001 for a one-word reply once tools, skills, plugins and the default model
+were dropped. A guard variable inherited by the child makes its own Coda hook
+exit at once. In a real session with a ticket of prose criteria, Coda ran the
+project's tests (confirmed), then had Claude read the diff, and Claude caught
+the one criterion the agent had deliberately skipped (accented letters), with
+the specific reason, in 5 seconds in total.
+
 ## Limits
 
 One author, three tools, one afternoon. The interactive "approve a plan" path

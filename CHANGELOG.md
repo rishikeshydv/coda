@@ -7,6 +7,34 @@ hand.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
+### Added
+
+- Coda can use the coding agent you already have as its judge. With the
+  default `"judge": "auto"`, prose criteria that no check can verify are read
+  by Claude through `claude -p` and your existing login, with no API key. It
+  runs slimmed down (Haiku, no tools, hooks disabled), took 2 to 5 seconds in
+  testing, and is advisory only. Set `"judge": "off"` to turn it off, or
+  `"claude"` / `"api"` to choose. If it cannot ask, you get a plain sentence
+  saying why. See `docs/adr/0006`.
+- The summary after a claim now reads like a person wrote it: what was
+  confirmed (named in the plan's own words), what looks off but is only
+  inferred, what could not be verified and why, what has nothing to look up,
+  and what Claude thought. `coda log` shows the same text.
+
+### Changed
+
+- The old one-line "checked N items, all met" was wrong whenever an item was
+  unmet or failed to run. It is gone. "Coda sent the agent back" now names the
+  items instead of counting them.
+
+### Fixed
+
+- Commands that start a server (`uvicorn`, `--reload`, `npm start`, `flask
+  run`, `docker compose up`, ...) are never run as checks. One had run until
+  its time limit, 108 seconds, and been reported as a failure.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
@@ -146,6 +174,7 @@ First version. There is no git tag for it yet (see [RELEASING.md](RELEASING.md))
   names such as `RevisionView<'a>`.
 
 [Unreleased]: https://github.com/rishikeshydv/coda/compare/main...HEAD
+[0.4.0]: https://github.com/rishikeshydv/coda/commits/main
 [0.3.0]: https://github.com/rishikeshydv/coda/commits/main
 [0.2.1]: https://github.com/rishikeshydv/coda/commits/main
 [0.2.0]: https://github.com/rishikeshydv/coda/commits/main
