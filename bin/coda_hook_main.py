@@ -65,6 +65,8 @@ def _log_payload(raw_payload: str) -> None:
 
 def _run() -> int:
     """Runs the pipeline; returns the exit code (0, or 2 in exit2 mode)."""
+    if os.environ.get('CODA_NESTED'):
+        return 0  # Coda's own nested `claude -p`: never check the checker.
     sys.path.insert(0, _PLUGIN_ROOT)
     from coda import prefilter
     from coda.adapters import claude_code

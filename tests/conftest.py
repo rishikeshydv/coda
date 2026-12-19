@@ -22,6 +22,9 @@ def _never_touch_the_real_coda_home(tmp_path_factory, monkeypatch):
     # Most tests assert on exactly what a block or release prints, so they run
     # with the extra "what Coda did" lines off; telemetry tests turn them on.
     monkeypatch.setenv('CODA_TELEMETRY', 'off')
+    # The judge would run the real `claude` command; tests that want it
+    # turn it on and inject a fake transport.
+    monkeypatch.setenv('CODA_JUDGE', 'off')
 
 
 @pytest.fixture

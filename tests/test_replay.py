@@ -244,9 +244,11 @@ def test_the_judge_is_the_only_network_user_and_only_the_pipeline_imports_it():
              if any(name.split('.')[0] in _NETWORK_MODULES
                     for name in _imports(source))}
     assert users == {'judge.py'}
+    # (`coda doctor` only asks the judge to describe itself; it connects to
+    # nothing.)
     importers = {source.name for source in _sources()
                  if 'coda.judge' in _imports(source)}
-    assert importers == {'pipeline.py'}
+    assert importers == {'pipeline.py', 'cli.py'}
 
 
 def test_parse_since():

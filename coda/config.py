@@ -13,6 +13,8 @@ from coda import telemetry
 if TYPE_CHECKING:  # model imports config for its own annotations.
     from coda import model
 
+JUDGE_SETTINGS = ('auto', 'claude', 'api', 'off')
+JUDGE_DEFAULT = 'auto'
 _DEFAULT_DEMO_DIRS = ('demo', 'demos', 'example', 'examples', 'playground',
                       'scratch', 'sandbox')
 
@@ -63,9 +65,11 @@ class Config:
       block_mode: 'json' (decision:block on stdout) or 'exit2' (stderr).
       test_command: argv used to run tests for mutation checks, and for a
         "the suite is green" criterion.
-      judge: If True (and an Anthropic API key is available), a model gives an
-        advisory opinion on criteria nothing else can check. Never blocks.
-        Off by default; the working-tree diff is sent to the model when on.
+      judge: Whether a model gives an advisory opinion on criteria nothing
+        else can check: 'auto' (the default: ask Claude Code, using the
+        person's own login, if it is installed, else the API if a key
+        exists), 'claude', 'api' or 'off'. Never blocks. The working-tree
+        diff is sent to the model when it runs.
       judge_model: The model used for those opinions.
       telemetry: What Coda says about itself to the person: 'all' (a line
         after every turn, the default), 'claims' (only when a claim is
@@ -88,7 +92,7 @@ class Config:
         self.mode = 'enforce'
         self.strict_reachability = False
         self.test_command = None
-        self.judge = False
+        self.judge = JUDGE_DEFAULT
         self.judge_model = 'claude-haiku-5-5'
         self.telemetry = telemetry.DEFAULT_MODE
 
@@ -131,7 +135,7 @@ _FILE_KEYS = {
     'max_rounds': int, 'budget_seconds': float, 'check_timeout': float,
     'sensitivity': bool, 'sensitivity_max_mutants': int,
     'sensitivity_seconds': float, 'block_mode': str, 'mode': str,
-    'strict_reachability': bool, 'judge': bool, 'judge_model': str,
+    'strict_reachability': bool, 'judge': str, 'judge_model': str,
 }
 _ENV_KEYS = {
     'CODA_MAX_ROUNDS': 'max_rounds', 'CODA_BUDGET_SECONDS': 'budget_seconds',
@@ -176,9 +180,26 @@ def load(cwd: str) -> Config:
         if env_name in os.environ:
             _assign(config, key, _FILE_KEYS[key], os.environ[env_name])
     config.telemetry = telemetry.mode(cwd)
+    config.judge = judge_setting(config.judge)
     config.budget_explicit = ('budget_seconds' in data
                               or 'CODA_BUDGET_SECONDS' in os.environ)
     return config
+
+
+def judge_setting(value: object) -> str:
+    """Normalises the `judge` setting to auto, claude, api or off.
+
+    Args:
+      value: What the settings file or environment gave: a boolean (true is
+        `auto`, false is `off`), or one of the words above.
+
+    Returns:
+      One of JUDGE_SETTINGS. Anything unrecognised is `auto`, the default.
+    """
+    text = str(value).strip().lower()
+    if text in JUDGE_SETTINGS:
+        return text
+    return 'off' if text in ('0', 'false', 'no', 'none', '') else JUDGE_DEFAULT
 
 
 def tool_name(command: str) -> str:

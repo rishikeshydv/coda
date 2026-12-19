@@ -15,6 +15,7 @@ from coda import config as config_module
 from coda import engine
 from coda import evalharness
 from coda import extract
+from coda import judge
 from coda import langs
 from coda import model
 from coda import paths
@@ -51,6 +52,8 @@ def _doctor(args: argparse.Namespace) -> int:
     print(f'mode:            {config.mode}  ({mode_note})')
     print(f'telemetry:       {config.telemetry}  '
           f'({_TELEMETRY_NOTES[config.telemetry]})')
+    print(f'judge:           {config.judge}  '
+          f'({judge.describe(config.judge, paths.project_root(cwd))})')
     print(f'languages:       {", ".join(detected) or "none detected"}')
     print(f'time limits:     {limits + "; " if limits else ""}'
           f'other checks {config.check_timeout:g}s each')

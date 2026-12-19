@@ -45,7 +45,7 @@ def repo(coda_env):
 
 def _context(root, **settings):
     config = config_module.Config()
-    config.judge = True
+    config.judge = 'api'      # Explicit: `auto` would find the real `claude`.
     for name, value in settings.items():
         setattr(config, name, value)
     return model.CheckContext(root=str(root), config=config)
@@ -225,7 +225,7 @@ def test_the_real_transport_never_puts_the_key_in_an_error(monkeypatch):
         raise judge.urllib.error.URLError('down')
 
     monkeypatch.setattr(judge.urllib.request, 'urlopen', fail)
-    post = judge._post_factory(_KEY)
+    post = judge._api_transport(_KEY)
     with pytest.raises(RuntimeError) as error:
         post({'x': 1}, _KEY, 1.0)
     assert _KEY not in str(error.value)
@@ -373,10 +373,12 @@ def test_the_report_counts_a_judge_verdict_as_a_warning_not_a_blocker():
 def test_judge_settings_load_from_the_file_and_environment(
         tmp_path, monkeypatch):
     (tmp_path / '.coda.json').write_text(json.dumps(
-        {'judge': True, 'judge_model': 'claude-sonnet-5-5'}))
+        {'judge': 'claude', 'judge_model': 'claude-sonnet-5-5'}))
+    monkeypatch.delenv('CODA_JUDGE')
     config = config_module.load(str(tmp_path))
-    assert (config.judge, config.judge_model) == (True, 'claude-sonnet-5-5')
+    assert (config.judge, config.judge_model) == (
+        'claude', 'claude-sonnet-5-5')
     monkeypatch.setenv('CODA_JUDGE', '0')
-    assert config_module.load(str(tmp_path)).judge is False
-    assert config_module.Config().judge is False       # Off by default.
+    assert config_module.load(str(tmp_path)).judge == 'off'
+    assert config_module.Config().judge == 'auto'      # On by default.
 
