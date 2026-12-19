@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 
+from coda import summary
+
 _MAX_TEXT = 100
 _MAX_NAMED_IN_RELEASE = 5
 
@@ -92,9 +94,8 @@ class Report:
 
     def person_line(self) -> str:
         """The one sentence shown to the person when the agent is sent back."""
-        count = len(self.blockers)
-        noun = 'item' if count == 1 else 'items'
-        return f'Coda sent the agent back: {count} plan {noun} still unmet.'
+        names = summary.names([item.text for item, _ in self.blockers])
+        return f'Coda sent the agent back. Still not done: {names}.'
 
 
 def release_line(unmet_texts: list, rounds: int, budget_hit: bool) -> str:

@@ -72,49 +72,28 @@ def message(line: str) -> str:
 
 def idle_line() -> str:
     """The line for a turn where the agent did not claim to be done."""
-    return 'Coda: no completion claim this turn, nothing to check.'
+    return ("Coda: the agent didn't say it was done, so there was nothing to "
+            'check.')
 
 
 def nothing_to_check_line(reason: str) -> str:
     """The line for a claim with no approved plan or tickets to check."""
     if reason == 'planning':
-        return ('Coda: still in plan mode, so nothing to check yet (a plan is '
-                'only a proposal until you approve it).')
-    return ('Coda: saw a completion claim, but found no approved plan or '
-            'tickets for this session to check it against.')
-
-
-def checked_line(met: int, uncheckable: int, advisory: int,
-                 seconds: float) -> str:
-    """The line for a claim that was checked and nothing blocked.
-
-    Args:
-      met: Items confirmed.
-      uncheckable: Items nothing could verify (listed, never blocking).
-      advisory: Items with a note that did not block.
-      seconds: How long the checks took.
-    """
-    extras = []
-    if uncheckable:
-        extras.append(f'{uncheckable} could not be checked')
-    if advisory:
-        extras.append(f'{advisory} with a note')
-    suffix = f' ({"; ".join(extras)})' if extras else ''
-    took = f' in {seconds:.1f}s'
-    if met == 0:
-        return (f'Coda: checked the claim but nothing could be verified '
-                f'automatically{suffix}{took}.')
-    noun = 'item' if met == 1 else 'items'
-    return f'Coda: checked {met} {noun}, all met{suffix}{took}.'
+        return ("Coda: you're still planning, so there's nothing to check "
+                'yet. It will check once you approve a plan and the agent '
+                'says it is done.')
+    return ('Coda: the agent said it was done, but there is no approved plan '
+            'or ticket for this session, so there was nothing to check it '
+            'against.')
 
 
 def released_line() -> str:
     """The line for a turn after Coda stopped checking this session."""
-    return ('Coda: not checking, it already stopped for this session after '
-            'its round limit.')
+    return ('Coda: not checking, because it already stopped for this session '
+            'after its round limit.')
 
 
 def error_line() -> str:
     """The line for a check that failed inside Coda; the agent is unaffected."""
-    return ('Coda: hit an internal problem and skipped this check; the agent '
-            'was not affected. See errors.log in Coda\'s home folder.')
+    return ('Coda hit an internal problem and skipped this check. The agent '
+            "wasn't affected. Details are in errors.log in Coda's folder.")

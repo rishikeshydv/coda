@@ -168,7 +168,7 @@ def test_hook_runs_from_a_bare_install(installed, tmp_path):
     # A claim with no plan: Coda says so to the person, as valid hook JSON.
     output = json.loads(result.stdout)
     assert list(output) == ['systemMessage']
-    assert 'no approved plan or tickets' in output['systemMessage']
+    assert 'no approved plan' in output['systemMessage']
 
 
 def test_coda_doctor_runs_from_a_bare_install(installed, tmp_path):

@@ -80,12 +80,16 @@ class Verdict:
       observed: Short factual evidence (an exit code and output tail, a
         missing file, a caller count). Never a model's opinion.
       check_kind: Which checker produced the deciding result, or ''.
+      opinion: A model's read on a criterion nothing else could check:
+        'met', 'unmet' or 'unclear', or '' if none was asked. Advisory only;
+        it never changes `status` into a blocking one.
     """
 
     item_id: str
     status: str
     observed: str = ''
     check_kind: str = ''
+    opinion: str = ''
 
     def to_dict(self) -> dict:
         """Returns the verdict as a plain dict."""
@@ -105,6 +109,8 @@ class CheckContext:
       cwd: The folder the agent was working in, which may be a package inside
         `root` (the project root). Plans name files from the root; commands
         usually run from here. None means the same as `root`.
+      notes: Plain sentences checkers add for the person, such as "Coda
+        couldn't ask Claude to read the changes (not logged in)".
     """
 
     root: str
@@ -112,6 +118,7 @@ class CheckContext:
     deadline: float | None = None
     changes: diff.ChangeSet | None = None
     cwd: str | None = None
+    notes: list[str] = dataclasses.field(default_factory=list)
 
     def changeset(self) -> diff.ChangeSet:
         """Returns the working tree's ChangeSet, computed once on demand."""

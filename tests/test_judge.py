@@ -285,49 +285,65 @@ def test_the_diff_is_capped(repo):
 
 # --- in the pipeline --------------------------------------------------------
 
-def _deps_with_judge(items, verdict_status='unmet'):
+def _deps_with_judge(items, opinion='unmet'):
     deps = helpers.make_deps(items, helpers.all_met)
 
     def fake_judge(its, verdicts, context, cache):
-        return [model.Verdict(v.item_id, 'advisory',
-                              'model opinion (it can be wrong): no', 'judge')
-                for v in verdicts]
+        status = 'advisory' if opinion == 'unmet' else 'uncheckable'
+        return [model.Verdict(
+            v.item_id, status,
+            'model opinion (it can be wrong): this does not look met. The '
+            'reports are still called x', 'judge', opinion=opinion)
+            for v in verdicts]
 
     deps.judge = fake_judge
     return deps
 
 
-def test_advice_alone_tells_the_person_once_and_never_the_agent(
-        coda_env, event):
+def test_an_unmet_opinion_reaches_the_person_and_never_the_agent(
+        coda_env, event, monkeypatch):
+    monkeypatch.setenv('CODA_TELEMETRY', 'all')
     items = helpers.make_items('Reports are named by what they are',
                                confidence='derived')
-    first = pipeline.run(event, _deps_with_judge(items))
-    message = helpers.parse_stdout(first)
+    message = helpers.parse_stdout(pipeline.run(event, _deps_with_judge(items)))
     assert 'decision' not in message               # The agent is not blocked.
-    assert "model's opinion" in message['systemMessage']
-    second = pipeline.run(event, _deps_with_judge(items))
-    assert helpers.parse_stdout(second) is None    # Same finding: silent.
+    assert "Doesn't look done" in message['systemMessage']
+    assert 'still called x' in message['systemMessage']
 
 
-def test_advice_is_recorded_and_shown_by_coda_log(coda_env, event, capsys):
+def test_a_met_opinion_is_counted_without_a_warning(coda_env, event,
+                                                    monkeypatch):
+    monkeypatch.setenv('CODA_TELEMETRY', 'all')
+    items = helpers.make_items('Reports are named by what they are',
+                               confidence='derived')
+    message = helpers.parse_stdout(pipeline.run(
+        event, _deps_with_judge(items, opinion='met')))
+    assert '1 looks done' in message['systemMessage']
+    assert "Doesn't look done" not in message['systemMessage']
+
+
+def test_what_was_shown_is_recorded_and_shown_by_coda_log(
+        coda_env, event, capsys, monkeypatch):
+    monkeypatch.setenv('CODA_TELEMETRY', 'all')
     items = helpers.make_items('Reports are named by what they are',
                                confidence='derived')
     pipeline.run(event, _deps_with_judge(items))
     record = session.SessionStore(paths.coda_home()).load(event.session_id)
-    assert record['history'][-1]['advice'][0]['id'] == 'p1'
+    assert "Doesn't look done" in record['history'][-1]['summary']
     assert cli.main(['log']) == 0
-    assert 'model opinion, not blocking' in capsys.readouterr().out
+    assert "Doesn't look done" in capsys.readouterr().out
 
 
-def test_in_shadow_mode_advice_is_recorded_but_nothing_is_shown(
+def test_in_shadow_mode_the_summary_is_recorded_but_nothing_is_shown(
         coda_env, event, monkeypatch):
     monkeypatch.setenv('CODA_MODE', 'shadow')
+    monkeypatch.setenv('CODA_TELEMETRY', 'all')
     items = helpers.make_items('Reports are named by what they are',
                                confidence='derived')
     assert helpers.parse_stdout(
         pipeline.run(event, _deps_with_judge(items))) is None
     record = session.SessionStore(paths.coda_home()).load(event.session_id)
-    assert record['history'][-1]['advice']
+    assert record['history'][-1]['summary']
 
 
 def test_advice_rides_along_when_something_else_blocks(coda_env, event):

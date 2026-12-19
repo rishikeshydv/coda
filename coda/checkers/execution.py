@@ -103,6 +103,11 @@ def _working_dir(context: model.CheckContext, argv: list[str]) -> str:
     return folder
 
 
+_SERVER_PROGRAMS = frozenset({
+    'uvicorn', 'gunicorn', 'hypercorn', 'daphne', 'waitress-serve',
+    'nodemon', 'live-server', 'browser-sync', 'runserver'})
+_SERVER_FLAGS = frozenset({'--reload', '--watch', '--watchAll', '--serve'})
+_SERVER_SCRIPTS = frozenset({'start', 'dev', 'serve', 'watch', 'develop'})
 _CANNOT_RUN = ('No module named pytest', 'command not found',
                'No such file or directory', 'is not recognized')
 
@@ -155,7 +160,38 @@ def blocked_reason(command: str) -> str | None:
             return f'`{program} {subcommand}` changes state or uses the network'
     if any('://' in token for token in tokens[1:]):
         return 'refers to a network address'
+    if _starts_a_server(tokens):
+        return 'starts a server that keeps running'
     return None
+
+
+def _starts_a_server(tokens: list[str]) -> bool:
+    """True for a command that starts something that never exits.
+
+    A check waits for the command to finish, so a development server would
+    simply run until Coda's time limit and then be reported as a failure.
+    """
+    names = [os.path.basename(token) for token in tokens]
+    if any(name in _SERVER_PROGRAMS for name in names):
+        return True
+    if any(token in _SERVER_FLAGS for token in tokens):
+        return True
+    for position, name in enumerate(names):
+        following = names[position + 1:position + 3]
+        if name in ('npm', 'pnpm', 'yarn', 'bun') and any(
+                word in _SERVER_SCRIPTS for word in following):
+            return True
+        if name == 'vite' and 'build' not in names[position + 1:]:
+            return True  # Bare `vite` and `vite preview` serve.
+        if name in ('flask', 'rails', 'next', 'vite', 'nuxt', 'ng') and (
+                any(word in ('run', 'server', 's', 'dev', 'start', 'serve')
+                    for word in following)):
+            return True
+        if name in ('docker', 'docker-compose') and 'up' in tokens[position:]:
+            return True
+        if name == 'runserver' or (name == 'http.server'):
+            return True
+    return False
 
 
 def _resolve(tokens: list) -> list:

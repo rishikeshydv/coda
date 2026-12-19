@@ -73,26 +73,12 @@ def test_which_turns_show_a_line(setting, kind, shown):
 
 # --- the words --------------------------------------------------------------
 
-def test_the_result_line_says_what_was_checked_and_how_long():
-    assert telemetry.checked_line(4, 0, 0, 0.42) == (
-        'Coda: checked 4 items, all met in 0.4s.')
-    assert telemetry.checked_line(1, 2, 1, 1.0) == (
-        'Coda: checked 1 item, all met (2 could not be checked; 1 with a '
-        'note) in 1.0s.')
-
-
-def test_a_claim_where_nothing_could_be_verified_says_so():
-    line = telemetry.checked_line(0, 3, 0, 0.1)
-    assert 'nothing could be verified' in line and '3 could not' in line
-
-
 def test_every_line_starts_with_coda_so_it_is_recognisable():
     for line in (telemetry.idle_line(), telemetry.released_line(),
                  telemetry.error_line(),
                  telemetry.nothing_to_check_line('planning'),
-                 telemetry.nothing_to_check_line('no-plan'),
-                 telemetry.checked_line(1, 0, 0, 0.0)):
-        assert line.startswith('Coda: ')
+                 telemetry.nothing_to_check_line('no-plan')):
+        assert line.startswith('Coda')
 
 
 # --- through the pipeline ---------------------------------------------------
@@ -105,27 +91,32 @@ def loud(monkeypatch):
 def test_a_checked_claim_that_passes_says_so(coda_env, event, loud):
     deps = helpers.make_deps(helpers.make_items('a', 'b'), helpers.all_met)
     line = _says(pipeline.run(event, deps))
-    assert line.startswith('Coda: checked 2 items, all met')
+    assert line.startswith('Coda checked the work against the plan')
+    assert 'Confirmed' in line
 
 
 def test_counts_cover_met_uncheckable_and_noted_items(coda_env, event, loud):
     deps = helpers.make_deps(helpers.make_items('a', 'b', 'c'), _mixed)
     line = _says(pipeline.run(event, deps))
-    assert 'checked 1 item, all met' in line
-    assert '1 could not be checked' in line and '1 with a note' in line
+    assert 'Confirmed: a' in line
+    assert 'Worth a look, but not blocking' in line
+    assert "Couldn't check 1 item" in line
+    assert 'all met' not in line         # Never claimed when it is not true.
 
 
 def test_claims_mode_shows_a_checked_claim_and_off_does_not(
         coda_env, event, monkeypatch):
     deps = helpers.make_deps(helpers.make_items('a'), helpers.all_met)
     monkeypatch.setenv('CODA_TELEMETRY', 'claims')
-    assert _says(pipeline.run(event, deps)).startswith('Coda: checked 1 item')
+    assert _says(pipeline.run(event, deps)).startswith(
+        'Coda checked the work')
     monkeypatch.setenv('CODA_TELEMETRY', 'off')
     assert _says(pipeline.run(event, deps)) is None
 
 
 @pytest.mark.parametrize('reason, fragment', [
-    ('planning', 'still in plan mode'), ('no-plan', 'no approved plan')])
+    ('planning', "you're still planning"),
+    ('no-plan', 'no approved plan or ticket')])
 def test_a_claim_with_nothing_to_check_says_why(coda_env, event, loud, reason,
                                                 fragment):
     deps = helpers.make_deps([], helpers.all_met)
@@ -140,7 +131,8 @@ def test_a_block_is_unchanged_and_carries_no_result_line(coda_env, event,
                              helpers.always_unmet)
     out = helpers.parse_stdout(pipeline.run(event, deps))
     assert out['decision'] == 'block'
-    assert out['systemMessage'].startswith('Coda sent the agent back')
+    assert out['systemMessage'].startswith(
+        'Coda sent the agent back. Still not done:')
 
 
 def test_a_session_that_already_released_says_so(coda_env, event, loud,
@@ -160,7 +152,7 @@ def test_an_internal_error_is_announced_and_never_blocks(coda_env, event,
 
     deps = helpers.make_deps(helpers.make_items('a'), boom)
     line = _says(pipeline.run(event, deps))
-    assert 'internal problem' in line and 'agent was not affected' in line
+    assert 'internal problem' in line and "wasn't affected" in line
 
 
 def test_an_internal_error_stays_quiet_when_telemetry_is_off(
@@ -186,26 +178,21 @@ def test_shadow_mode_stays_silent_in_every_setting(coda_env, event,
     assert _says(pipeline.run(event, deps)) is None
 
 
-def test_a_model_note_joins_the_result_line_and_is_not_repeated(
-        coda_env, event, loud):
+def test_a_model_opinion_is_part_of_the_one_summary(coda_env, event, loud):
     items = helpers.make_items('Reports are named well',
                                confidence='derived')
 
     def judge(its, verdicts, context, cache):
         return [model.Verdict(v.item_id, 'advisory',
-                              'model opinion (it can be wrong): no', 'judge')
+                              'model opinion (it can be wrong): no. It is '
+                              'still called x', 'judge', opinion='unmet')
                 for v in verdicts]
 
-    def deps():
-        built = helpers.make_deps(items, helpers.all_met)
-        built.judge = judge
-        return built
-
-    first = _says(pipeline.run(event, deps()))
-    assert first.startswith('Coda: checked') and "model's opinion" in first
-    second = _says(pipeline.run(event, deps()))
-    assert second.startswith('Coda: checked')
-    assert "model's opinion" not in second
+    deps = helpers.make_deps(items, helpers.all_met)
+    deps.judge = judge
+    line = _says(pipeline.run(event, deps))
+    assert line.startswith('Coda checked the work')
+    assert "Doesn't look done" in line and 'still called x' in line
 
 
 # --- the hook entry point ---------------------------------------------------
@@ -248,7 +235,7 @@ def test_a_claim_through_the_launcher_ends_in_a_line(tmp_path):
     result = _stop(tmp_path, "I've fixed it. All tests pass.",
                    CODA_TELEMETRY='all')
     assert result.returncode == 0
-    assert 'no approved plan or tickets' in json.loads(
+    assert 'no approved plan or ticket' in json.loads(
         result.stdout)['systemMessage']
 
 

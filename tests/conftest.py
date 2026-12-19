@@ -15,6 +15,10 @@ def _never_touch_the_real_coda_home(tmp_path_factory, monkeypatch):
     """
     monkeypatch.setenv('CODA_HOME',
                        str(tmp_path_factory.mktemp('coda-home-guard')))
+    # The real plans folder must never be read either: a test that ran the
+    # real hook once bound to the developer's own plan and ran its commands.
+    monkeypatch.setenv('CODA_CLAUDE_DIR',
+                       str(tmp_path_factory.mktemp('claude-dir-guard')))
     # Most tests assert on exactly what a block or release prints, so they run
     # with the extra "what Coda did" lines off; telemetry tests turn them on.
     monkeypatch.setenv('CODA_TELEMETRY', 'off')

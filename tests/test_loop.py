@@ -17,8 +17,9 @@ def test_claim_block_fix_silence(tmp_path):
     assert first.returncode == 0
     body = _json(first)
     assert body['decision'] == 'block'
-    assert body['systemMessage'] == (
-        'Coda sent the agent back: 3 plan items still unmet.')
+    assert body['systemMessage'].startswith(
+        'Coda sent the agent back. Still not done: Add slugify()')
+    assert 'Add test_slugify' in body['systemMessage']
     for fragment in ('[p1] Add `slugify()`', '[p2] Add `test_slugify`',
                      '[p3] Run `python -m pytest -q`', 'text.py does not exist',
                      'exit=5'):

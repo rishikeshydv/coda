@@ -61,8 +61,9 @@ def test_agent_text_is_a_numbered_list_with_facts_and_sources():
 def test_person_line_is_one_sentence():
     one = _report({'p1': 'unmet'}).person_line()
     many = _report({'p1': 'unmet', 'p2': 'unmet'}).person_line()
-    assert one == 'Coda sent the agent back: 1 plan item still unmet.'
-    assert many == 'Coda sent the agent back: 2 plan items still unmet.'
+    assert one == 'Coda sent the agent back. Still not done: text of p1.'
+    assert many == ('Coda sent the agent back. Still not done: text of p1; '
+                    'text of p2.')
     assert '\n' not in many
 
 
