@@ -338,5 +338,5 @@ def test_if_claude_cannot_be_asked_the_person_is_told_why(
         cache, post=post)
     event.cwd = str(repo)
     message = helpers.parse_stdout(pipeline.run(event, deps))['systemMessage']
-    assert "Coda couldn't ask Claude to read the changes (you're not logged " \
+    assert "Coda couldn't ask Claude to read the code (you're not logged " \
            'in).' in message

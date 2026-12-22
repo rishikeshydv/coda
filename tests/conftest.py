@@ -35,8 +35,10 @@ def coda_env(tmp_path, monkeypatch):
     for name in ('CODA_MAX_ROUNDS', 'CODA_BUDGET_SECONDS',
                  'CODA_CHECK_TIMEOUT', 'CODA_SENSITIVITY', 'CODA_BLOCK_MODE',
                  'CODA_MODE', 'CODA_STRICT_REACHABILITY', 'CODA_DEBUG',
-                 'CODA_JUDGE', 'CODA_JUDGE_MODEL', 'ANTHROPIC_API_KEY'):
+                 'CODA_JUDGE_MODEL', 'ANTHROPIC_API_KEY'):
         monkeypatch.delenv(name, raising=False)
+    # Never the real `claude`: a test that wants the judge turns it on.
+    monkeypatch.setenv('CODA_JUDGE', 'off')
     (tmp_path / 'repo').mkdir()
     return tmp_path
 

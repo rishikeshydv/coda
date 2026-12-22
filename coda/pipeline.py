@@ -298,8 +298,26 @@ def _history_entry(checked: _Round) -> dict:
                     'observed': verdict.observed[:240]}
                    for item, verdict in report.warnings
                    if verdict.check_kind == 'judge'],
+        'reviews': _reviews(checked),
         'summary': checked.summary,
     }
+
+
+def _reviews(checked: _Round) -> list[dict]:
+    """What Claude said about each item it read, for measuring its mistakes.
+
+    Kept so that, after a few real sessions, a person can compare these with
+    what really happened (`coda review`) before anything is allowed to rely
+    on them.
+    """
+    by_id = {verdict.item_id: verdict for verdict in checked.verdicts}
+    return [{'ref': item.ref, 'text': item.text[:120],
+             'opinion': by_id[item.id].opinion,
+             'verified': by_id[item.id].evidence_verified,
+             'status': by_id[item.id].status,
+             'said': by_id[item.id].observed[:300]}
+            for item in checked.items
+            if item.id in by_id and by_id[item.id].opinion]
 
 
 def _line(setting: str, text: str, kind: str = telemetry.CLAIM) -> Outcome:

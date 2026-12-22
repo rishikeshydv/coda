@@ -206,7 +206,7 @@ def test_extra_notes_are_appended():
     items = [_item('p1', '1', 'Behaviour')]
     text = summary.summarize(
         items, [_verdict('p1', 'uncheckable')], 1.0,
-        ["Coda couldn't ask Claude to read the changes (not logged in)."])
+        ["Coda couldn't ask Claude to read the code (not logged in)."])
     assert text.splitlines()[-1].startswith("Coda couldn't ask Claude")
 
 

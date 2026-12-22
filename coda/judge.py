@@ -43,6 +43,7 @@ from coda import diff
 from coda import model
 from coda import paths
 from coda import safety
+from coda import verifier
 
 API_URL = 'https://api.anthropic.com/v1/messages'
 API_VERSION = '2023-06-01'
@@ -167,8 +168,8 @@ def parse_env(text: str) -> dict[str, str]:
 def run(items: list[model.PunchlistItem], verdicts: list[model.Verdict],
         context: model.CheckContext, cache: dict | None = None,
         post: Post | None = None,
-        monotonic: Callable[[], float] = time.monotonic
-        ) -> list[model.Verdict]:
+        monotonic: Callable[[], float] = time.monotonic,
+        ask: verifier.Ask | None = None) -> list[model.Verdict]:
     """Adds model opinions for criteria nothing else could check.
 
     Args:
@@ -180,6 +181,9 @@ def run(items: list[model.PunchlistItem], verdicts: list[model.Verdict],
       post: Sends a request body and returns the parsed reply; replaced in
         tests. The chosen backend's transport if omitted.
       monotonic: The clock, for the deadline.
+      ask: Runs Claude on a snapshot of the project (see `verifier`); the real
+        `claude -p` if omitted. Used only by the `claude` backend, which reads
+        the code itself instead of the diff.
 
     Returns:
       The verdicts, each reviewed criterion carrying the model's `opinion`
@@ -194,6 +198,10 @@ def run(items: list[model.PunchlistItem], verdicts: list[model.Verdict],
     if chosen is None:
         return verdicts
     try:
+        if chosen == 'claude' and post is None:
+            return verifier.run(items, verdicts, context,
+                                cache if cache is not None else {},
+                                context.config.judge_model, ask)
         return _run(items, verdicts, context, cache, post, monotonic, chosen)
     except Exception as error:  # pylint: disable=broad-except
         # Isolation boundary: a model, a network or a parsing problem must
@@ -257,7 +265,7 @@ def _failure_note(chosen: str, error: Exception) -> str:
         why = "it couldn't be started"
     else:
         why = 'it failed; the details are in errors.log'
-    return f"Coda couldn't ask {who} to read the changes ({why})."
+    return f"Coda couldn't ask {who} to read the code ({why})."
 
 
 def _request(model_name: str, criteria: list[model.PunchlistItem],
