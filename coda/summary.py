@@ -183,8 +183,9 @@ def _footer(counts: dict[str, int], total: int) -> str:
 
 
 def _table(table_rows: list[Row], width: int) -> list[str]:
-    ref_width = max(1, max(len(row.ref) for row in table_rows))
-    status_width = max(len(row.status) for row in table_rows)
+    ref_width = max(len('#'), max(len(row.ref) for row in table_rows))
+    status_width = max(len('Status'),
+                       max(len(row.status) for row in table_rows))
     how_width = max(len(row.how) for row in table_rows)
     text_width = max(24, width - ref_width - status_width - how_width
                      - 3 * len(_GAP) - 2)

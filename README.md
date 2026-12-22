@@ -116,31 +116,47 @@ After a turn where the agent did not say it was done:
 Coda: the agent didn't say it was done, so there was nothing to check.
 ```
 
-After a claim that was checked (a real session, with two items confirmed):
+After a claim that was checked, a table with one row per plan item, numbered the
+way the plan numbers them:
 
 ```
-Coda checked the work against the plan (5s).
-Confirmed: The whole suite is green.
-Claude read the changes for 3 descriptive items: 2 look done. Doesn't look
-done: Accented letters are kept, so "Cafe au lait" and "Café au lait" give
-different slugs (the regex [^a-z0-9] drops accented letters).
+Coda checked the work against the plan (47s).
+  #  What the plan asked                                    Status         How
+  1  Write config.py, database.py, models.py                Done           checked
+  2  Write schemas.py with validation constraints           Done           checked
+  3  Tables created at startup via Base.metadata.create_all Couldn't tell  -
+     -> looks missing (Base.metadata.create_all isn't defined in main.py);
+        not confirmed
+  4  uv run ruff check . && uv run ruff format --check      Done           checked
+  5  TodoCreate: title is 1-200 characters                  Done           Claude
+     -> schemas.py:12 has Field(min_length=1, max_length=200)
+  6  Commit subjects are imperative                         n/a            Claude
+4 of 5 done, 1 couldn't be told, 1 not applicable.
 ```
 
-Every kind of thing in the plan gets a sentence and a reason:
-
-| Sentence | Means |
+| Column | Means |
 |---|---|
-| `Confirmed: ...` | A check proved it. Names the item in the plan's own words. |
-| `Possibly not done: ... Coda is only inferring that from the plan, so it didn't block.` | Something looks missing, but the plan did not name it clearly enough to block on. |
-| `Couldn't verify: ... (it timed out after 108s)` | Coda tried and could not decide, and says why: a server that never stops, chained commands, a command that is not installed. |
-| `Couldn't check 2 items: they describe code or behaviour...` | Nothing in the item names a file, function or command. |
-| `Claude read the changes for N items: M look done. Doesn't look done: ...` | The model's read (see below); advisory only. |
+| `#` | The plan's own number for the item (`2.1` is the first item under "Phase 2"). If the plan has none, or they clash, items are numbered 1, 2, 3. |
+| `Status` | `Done`, `Not done`, `Couldn't tell`, or `n/a` (an instruction, not something to check). |
+| `How` | `checked`: Coda proved it (a file exists, a test passed, a command ran). `Claude`: Claude read the code and quoted the line. `-`: nobody could tell. |
+| `->` line | The reason, only when a row is not plainly done. |
+
+If a later claim in the same session changes nothing, you get one line instead
+of the table again: "Coda checked again (31s): nothing changed since the last
+check."
+
+Coda runs the plan's commands itself, including chains such as `uv run ruff
+check . && uv run mypy src` and local servers (`uvicorn ...`, then a request
+to the address the plan names), but only for a plan you approved in plan mode.
+Tickets and plans Coda only guessed keep the old rule: they are shown as
+"couldn't tell" with the reason. A server is always stopped afterwards, and one
+already running on that port is never touched.
 
 Other turns: `Coda: you're still planning, so there's nothing to check yet`,
 `Coda: the agent said it was done, but there is no approved plan or ticket`,
 `Coda sent the agent back. Still not done: ...`, `Coda stopped checking because
 it reached 3 rounds`, and `Coda hit an internal problem and skipped this check`.
-`coda log` keeps the same text for every claim.
+`coda log` keeps the same table for every claim.
 
 A hook cannot print live progress while it works, so the spinner label and the
 closing lines are the whole timeline. Set `"telemetry": "claims"` to hear only
@@ -247,19 +263,30 @@ to `$CODA_HOME/debug.log`).
 ## Claude's read on prose criteria (on by default, advisory only)
 
 Tickets are usually written as behaviour ("reports are named by what they
-are"), with no file or command to check. For those, Coda asks Claude to read
-your working-tree diff and say whether each criterion looks met. By default
-it does this by running `claude -p`, the Claude Code you already use and are
-logged in to, so **no API key is needed**. The call is slimmed down (no tools,
-skills or plugins, the Haiku model): in testing it took 2 to 5 seconds and cost
-a fraction of a cent.
+are"), with no file or command to check, and for anything Coda could not prove
+itself. Claude reads the **real code**, not just the diff: Coda copies a cleaned
+snapshot of your working tree into a temporary folder and starts the Claude
+Code you already use (`claude -p`, your own login, **no API key**) on it with
+read and search tools only. Claude never runs anything; Coda has already run
+the commands and tells it the results. It answers per item with a file and an
+exact line, and **Coda checks that the line is really in the file**. An answer
+whose quote is not found is shown as "couldn't tell", whatever Claude said.
+It takes roughly 10 to 60 seconds and costs a few cents with the default Haiku
+model (`"judge_model": "claude-sonnet-5-5"` is more careful and costs more).
 
-Its answer is **only an opinion**: it can never block the agent, and the
-summary says so ("Claude read the changes for 3 descriptive items: 2 look
-done"). If it cannot ask (not logged in, no network, a timeout), you get a
-sentence saying that, and nothing else changes. See
-[docs/adr/0003](docs/adr/0003-a-model-may-comment-but-never-block.md) and
-[docs/adr/0006](docs/adr/0006-the-judge-uses-your-own-claude-login-and-is-on-by-default.md).
+Claude's answer is **never allowed to block the agent**. It can take one thing
+back: if Coda only *inferred* an item was missing from the code (a file or
+function it could not find) and Claude points to a real line showing it is
+there, the block is dropped. It can never create a block, and it can never
+overrule a failed command or test. If it cannot ask (not logged in, no
+network, a timeout), you get a sentence saying why and nothing else changes.
+See [docs/adr/0003](docs/adr/0003-a-model-may-comment-but-never-block.md),
+[docs/adr/0006](docs/adr/0006-the-judge-uses-your-own-claude-login-and-is-on-by-default.md)
+and [docs/adr/0007](docs/adr/0007-claude-reads-the-code-but-only-coda-can-block.md).
+
+To find out how often Claude is wrong before anything depends on it, run
+`coda review`: it lists what Claude said, you mark each `--mark ID right` or
+`wrong`, and it reports the mistake rate once about 20 claims are reviewed.
 
 ```
 {"judge": "auto"}      # in .coda.json: auto (default) | claude | api | off
@@ -271,14 +298,17 @@ sentence saying that, and nothing else changes. See
   `~/.coda/.env`); make sure `.env` is in your `.gitignore`.
 * `off` turns it off. `coda doctor` shows what it will do.
 
-**What leaves your machine:** when the judge runs, the text of the criteria
-and your working-tree diff (capped at 40 KB; files that look like secrets, such
-as `.env`, keys and anything named like a credential, are never included) go to
-Anthropic, through your Claude Code account or your API key. It only runs when
-some item could not be checked any other way and there is something changed.
-The nested run starts in an empty folder with hooks disabled, never reads the
-diff from the command line, and leaves no session file. An API key is never
-logged or recorded.
+**What leaves your machine:** when the judge runs, the text of the plan items
+and the **contents of your project's files** (not only the diff) are sent to
+Anthropic through your Claude Code account, because Claude reads the code to
+answer. Only files git tracks, or would track (not ignored ones), are copied.
+Files that look like secrets (`.env*`, keys, `*.pem`, anything named
+credentials or secrets, Terraform state) or contain a private key, symbolic
+links, binary files and files over 200 KB are never copied. Commit subjects
+are included. The copy lives in a temporary folder that is deleted afterwards;
+the nested run has no write or shell tools, hooks are off, and no session file
+is left. Turn it all off with `"judge": "off"`. An API key, if you use one, is
+never logged or recorded.
 
 ## Shadow mode: try it before you trust it
 

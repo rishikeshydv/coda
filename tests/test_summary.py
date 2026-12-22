@@ -247,3 +247,13 @@ def test_labels_are_short_clean_and_cut_at_a_word():
     assert len(shown) <= 74 and shown.endswith('...')
     assert '*' not in shown and '`' not in shown
     assert summary.label('- [ ] Do the thing.') == 'Do the thing'
+
+
+def test_columns_line_up_even_when_every_status_is_short():
+    items = [_item('p1', '1', 'Add a', 'artifact'),
+             _item('p2', '2', 'Add b', 'artifact')]
+    verdicts = [_verdict('p1', 'met'), _verdict('p2', 'met')]
+    lines = _lines(summary.summarize(items, verdicts, 1.0))
+    column = lines[1].index('How')
+    assert lines[2].index('checked') == column
+    assert lines[3].index('checked') == column

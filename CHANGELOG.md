@@ -7,6 +7,35 @@ hand.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+### Added
+
+- The summary after a claim is now a table: one row per plan item, numbered
+  the way the plan numbers them, with `Done`, `Not done`, `Couldn't tell` or
+  `n/a`, and how Coda knows (`checked` or `Claude`). A second claim that
+  changes nothing shows one line instead of the table again.
+- Claude now reads the real code, not just the diff, to verify plan items:
+  from a cleaned snapshot of the working tree (secrets and large or binary
+  files left out), read and search tools only, with a quoted line that Coda
+  checks is really in the file. A quote that is not found counts as "couldn't
+  tell". See `docs/adr/0007`.
+- Coda runs the plan's chained commands (`&&`, `;`, `|`) and local servers
+  itself, for a plan you approved in plan mode. A server is probed at the
+  address the plan names and always stopped; a port already in use is left
+  alone. Tickets and guessed plans keep the old refusal.
+- `coda review` lists what Claude said, records whether you found each read
+  right or wrong, and reports the mistake rate. Nothing relies on it yet.
+- The session history now records, per item, what Claude said and whether its
+  quote was found.
+
+### Changed
+
+- Claude can withdraw a block that Coda only inferred from the code (a file
+  or function it could not find) when it quotes a line that proves otherwise.
+  It still cannot create a block or overrule a failed command or test.
+- Tests no longer call the real `claude` by accident.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

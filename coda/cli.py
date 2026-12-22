@@ -20,6 +20,7 @@ from coda import langs
 from coda import model
 from coda import paths
 from coda import replay
+from coda import review
 from coda.adapters import claude_code
 from coda.adapters import codex
 from coda.adapters import cursor
@@ -219,6 +220,20 @@ _NOTHING_REASONS = {
     'no-plan': 'no approved plan or tickets were found for this session'}
 
 
+def _review(args: argparse.Namespace) -> int:
+    """Lists Claude's recorded reads, or marks one right or wrong."""
+    home = args.home or paths.coda_home()
+    if args.mark:
+        if not review.mark(home, args.mark[0], args.mark[1]):
+            print(f'Could not mark {args.mark[0]!r}: use an id from '
+                  '`coda review` and say right or wrong.')
+            return 1
+        print(f'Marked {args.mark[0]} as {args.mark[1]}.')
+        return 0
+    print(review.render(review.collect(home), review.load_labels(home)))
+    return 0
+
+
 def _log(args: argparse.Namespace) -> int:
     """Shows what Coda did in each recorded session, in plain terms."""
     home = args.home or paths.coda_home()
@@ -341,6 +356,14 @@ def build_parser() -> argparse.ArgumentParser:
         'log', help='show what Coda did in each recorded session')
     log.add_argument('--home', help='Coda state directory (default ~/.coda)')
     log.set_defaults(func=_log)
+
+    review = commands.add_parser(
+        'review', help='see what Claude said about each plan item and mark '
+                       'it right or wrong')
+    review.add_argument('--home', help='Coda state directory (default ~/.coda)')
+    review.add_argument('--mark', nargs=2, metavar=('ID', 'right|wrong'),
+                        help='record whether Claude\'s read ID was right')
+    review.set_defaults(func=_review)
 
     replay = commands.add_parser(
         'replay', help='measure your false-done rate on past sessions')

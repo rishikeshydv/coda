@@ -54,4 +54,8 @@ exit code: 0
 
 Shown to the person:
     Coda checked the work against the plan.
-    Confirmed: Add slugify() to text.py and use it in app.py; Add test_slugify in tests/test_text.py; Run python -m pytest -q and confirm it passes.
+      #  What the plan asked                                                             Status  How
+      1  Add slugify() to text.py and use it in app.py                                   Done    checked
+      2  Add test_slugify in tests/test_text.py                                          Done    checked
+      3  Run python -m pytest -q and confirm it passes                                   Done    checked
+    3 of 3 done.
