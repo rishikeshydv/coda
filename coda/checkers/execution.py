@@ -28,6 +28,7 @@ from coda import commandline
 from coda import model
 from coda import paths
 from coda import suite
+from coda.checkers import chain
 
 _MAX_TAIL_CHARS = 600
 _MAX_TAIL_LINES = 15
@@ -78,6 +79,8 @@ def check(check: model.Check, item: model.PunchlistItem,
     command = check.params.get('command', '')
     if not command or command not in item.text:
         return 'uncheckable', 'the command is not named in the plan item'
+    if chain.needs_this_module(command) or _is_server_command(command):
+        return _check_chain(command, item, context)
     reason = blocked_reason(command)
     if reason:
         _log_refusal(command, reason)
@@ -87,6 +90,51 @@ def check(check: model.Check, item: model.PunchlistItem,
     # group is killed cleanly here before the engine gives up on the thread.
     timeout = max(1.0, context.config.timeout_for_command(command) * 0.9)
     return _run(argv, _working_dir(context, argv), timeout)
+
+
+def _is_server_command(command: str) -> bool:
+    try:
+        return _starts_a_server(commandline.split(command))
+    except ValueError:
+        return False
+
+
+def _check_chain(command: str, item: model.PunchlistItem,
+                 context: model.CheckContext) -> tuple[str, str]:
+    """Runs a chain or a server command, but only for an approved plan.
+
+    Chained commands and local servers run more than one program, or one that
+    never ends, so they are run only when the plan came from the person's own
+    approval in plan mode; tickets and guessed plans are refused.
+    """
+    if not item.trusted:
+        reason = ('not from a plan you approved (chained commands and '
+                  'servers run only for one)')
+        _log_refusal(command, reason)
+        return 'uncheckable', f'refused to run: {reason}'
+    folder = context.cwd or context.root
+    timeout = max(1.0, context.config.timeout_for_command(command) * 0.9)
+
+    def run_one(argv: list[str], where: str, seconds: float,
+                extra: dict) -> tuple[str, str]:
+        resolved = _resolve(list(argv))
+        return _run(resolved, _working_dir_in(where, context.root, resolved),
+                    seconds, extra)
+
+    result = chain.run(command, item.text, context.root, folder, timeout,
+                       run_one, blocked_reason, _starts_a_server)
+    if result[1].startswith('refused to run'):
+        _log_refusal(command, result[1])
+    return result
+
+
+def _working_dir_in(folder: str, root: str, argv: list[str]) -> str:
+    """`make` falls back to the project root when the folder has no Makefile."""
+    if os.path.basename(argv[0]) == 'make' and not any(
+            os.path.exists(os.path.join(folder, name))
+            for name in ('Makefile', 'makefile', 'GNUmakefile')):
+        return root
+    return folder
 
 
 def _working_dir(context: model.CheckContext, argv: list[str]) -> str:
@@ -204,12 +252,13 @@ def _resolve(tokens: list) -> list:
     return tokens
 
 
-def _run(argv: list, root: str, timeout: float):
+def _run(argv: list, root: str, timeout: float, extra_env: dict | None = None):
     # Unbuffered so stdout and stderr interleave in the order they happened.
     env = {**os.environ, 'CODA_CHECK': '1', 'PYTHONDONTWRITEBYTECODE': '1',
            'PYTHONUNBUFFERED': '1', 'NO_COLOR': '1',
            'CARGO_TERM_COLOR': 'never', 'CARGO_TERM_PROGRESS_WHEN': 'never',
-           'PYTEST_ADDOPTS': '-p no:cacheprovider --color=no'}
+           'PYTEST_ADDOPTS': '-p no:cacheprovider --color=no',
+           **(extra_env or {})}
     try:
         process = subprocess.Popen(
             argv, cwd=root, env=env, stdin=subprocess.DEVNULL,

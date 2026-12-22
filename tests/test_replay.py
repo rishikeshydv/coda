@@ -231,9 +231,10 @@ def _sources():
 
 def test_no_coda_module_but_the_judge_imports_a_networking_library():
     # Coda makes no network calls, with one exception: the opt-in model judge
-    # (docs/adr/0003), which lives in judge.py and nowhere else.
+    # (docs/adr/0003), which lives in judge.py, and the loopback probe of a
+    # server Coda itself started for an approved plan (checkers/chain.py).
     offenders = [(source.name, name) for source in _sources()
-                 if source.name != 'judge.py'
+                 if source.name not in ('judge.py', 'chain.py')
                  for name in _imports(source)
                  if name.split('.')[0] in _NETWORK_MODULES]
     assert offenders == []
@@ -243,7 +244,7 @@ def test_the_judge_is_the_only_network_user_and_only_the_pipeline_imports_it():
     users = {source.name for source in _sources()
              if any(name.split('.')[0] in _NETWORK_MODULES
                     for name in _imports(source))}
-    assert users == {'judge.py'}
+    assert users == {'judge.py', 'chain.py'}
     # (`coda doctor` only asks the judge to describe itself; it connects to
     # nothing.)
     importers = {source.name for source in _sources()
@@ -274,3 +275,17 @@ def test_cli_replay(world, capsys):
 def test_cli_replay_rejects_a_bad_window(capsys):
     assert cli.main(['replay', '--since', 'whenever']) == 1
     assert 'cannot read' in capsys.readouterr().err
+
+
+def test_the_server_probe_can_only_reach_this_machine():
+    # chain.py may import networking only to talk to a server it started
+    # itself: every URL it will fetch is rewritten to 127.0.0.1 first.
+    from coda.checkers import chain
+    for text in ('open http://localhost:8000/x', 'http://0.0.0.0:9/',
+                 'see https://example.com/docs and http://10.0.0.5:80/'):
+        urls = [chain._local(match)
+                for match in chain._LOCAL_URL.finditer(text)]
+        assert all(url.startswith(('http://127.0.0.1', 'https://127.0.0.1'))
+                   for url in urls)
+    assert not list(chain._LOCAL_URL.finditer('https://example.com/'))
+    assert not list(chain._LOCAL_URL.finditer('http://10.0.0.5:80/'))
