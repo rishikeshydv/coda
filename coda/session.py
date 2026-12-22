@@ -39,6 +39,7 @@ def new_record(session_id: str) -> dict:
         'cwd': '',
         'history': [],         # One entry per checked claim; last 20 kept.
         'judge_cache': {},     # Model opinions, keyed by criteria + diff.
+        'last_table': {},      # {reference: status} last shown.
         'released': False,
         'release_message_emitted': False,
     }

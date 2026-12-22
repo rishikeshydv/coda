@@ -39,6 +39,12 @@ class PunchlistItem:
         'derived' if the check was inferred. Only explicit items block.
       checks: Checks to run. Empty means the item is uncheckable.
       uncheckable_reason: Why there are no checks, when there are none.
+      ref: The number the person sees for this item: the plan's own
+        numbering when it has one ('3', '2.1'), else its position in the
+        plan. Empty until extraction assigns it.
+      trusted: True if the item came from a plan the person approved in plan
+        mode. Only such items may have chained commands or a local server
+        run for them.
     """
 
     id: str
@@ -47,6 +53,8 @@ class PunchlistItem:
     confidence: str = 'derived'
     checks: list[Check] = dataclasses.field(default_factory=list)
     uncheckable_reason: str | None = None
+    ref: str = ''
+    trusted: bool = False
 
     def to_dict(self) -> dict:
         """Returns a JSON-serializable form, for the session record."""
@@ -55,6 +63,7 @@ class PunchlistItem:
             'confidence': self.confidence,
             'checks': [dataclasses.asdict(c) for c in self.checks],
             'uncheckable_reason': self.uncheckable_reason,
+            'ref': self.ref, 'trusted': self.trusted,
         }
 
     @classmethod
@@ -65,7 +74,8 @@ class PunchlistItem:
             confidence=data.get('confidence', 'derived'),
             checks=[Check(c['kind'], c.get('params', {}))
                     for c in data.get('checks', [])],
-            uncheckable_reason=data.get('uncheckable_reason'))
+            uncheckable_reason=data.get('uncheckable_reason'),
+            ref=data.get('ref', ''), trusted=bool(data.get('trusted')))
 
 
 @dataclasses.dataclass
@@ -80,9 +90,11 @@ class Verdict:
       observed: Short factual evidence (an exit code and output tail, a
         missing file, a caller count). Never a model's opinion.
       check_kind: Which checker produced the deciding result, or ''.
-      opinion: A model's read on a criterion nothing else could check:
-        'met', 'unmet' or 'unclear', or '' if none was asked. Advisory only;
-        it never changes `status` into a blocking one.
+      opinion: A model's read on an item nothing else could prove: 'met',
+        'unmet', 'unclear' or 'n/a' (an instruction with nothing to verify),
+        or '' if none was asked. Advisory only; it never creates a block.
+      evidence_verified: True if the model quoted text from a file and that
+        text really is in the file. Recorded so its mistakes can be reviewed.
     """
 
     item_id: str
@@ -90,6 +102,7 @@ class Verdict:
     observed: str = ''
     check_kind: str = ''
     opinion: str = ''
+    evidence_verified: bool = False
 
     def to_dict(self) -> dict:
         """Returns the verdict as a plain dict."""

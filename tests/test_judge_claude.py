@@ -316,10 +316,9 @@ def test_the_summary_shows_what_claude_thought(repo, coda_env, event,
                                                        'set'}))
     event.cwd = str(repo)
     message = helpers.parse_stdout(pipeline.run(event, deps))['systemMessage']
-    assert 'Claude read the changes for 2 descriptive items: 1 looks done.' in (
-        message)
-    assert "Doesn't look done: Behaviour two (created_at is never set)" in (
-        message)
+    assert 'Behaviour one' in message and 'Behaviour two' in message
+    assert 'Not done' in message and 'created_at is never set' in message
+    assert 'Claude' in message
     assert 'decision' not in message
 
 

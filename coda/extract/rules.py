@@ -19,6 +19,10 @@ _COMMON_EXTENSIONS = (
 
 _BULLET = re.compile(
     r'^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(\S.*?)\s*$')
+_ORDERED = re.compile(r'^\s*(\d+)[.)]\s')
+_HEADING_NUMBER = re.compile(
+    r'^(?:(?:phase|step|part|milestone|section|stage|slice|item|task)\s+)?'
+    r'(\d+(?:\.\d+)*|[A-Za-z])(?=[\s.:)\u2014-]|$)', re.IGNORECASE)
 _HEADING = re.compile(r'^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$')
 _FENCE = re.compile(r'^\s*(?:```|~~~)')
 _SKIP_SECTION = re.compile(
@@ -140,6 +144,8 @@ def extract(text: str, source: str,
     """
     items = []
     section = ''
+    heading_number = ''
+    counter = 0
     in_fence = False
     for number, line in enumerate(text.splitlines(), start=1):
         if _FENCE.match(line):
@@ -154,12 +160,41 @@ def extract(text: str, source: str,
         heading = _HEADING.match(line)
         if heading:
             section = heading.group(1)
+            found = _HEADING_NUMBER.match(section)
+            heading_number = found.group(1).upper() if found else ''
+            counter = 0
             continue
         bullet = _BULLET.match(line)
         if not bullet or _SKIP_SECTION.search(section):
             continue
-        items.append(_item(len(items) + 1, id_prefix, bullet.group(2),
-                           f'{source}:{number}'))
+        item = _item(len(items) + 1, id_prefix, bullet.group(2),
+                     f'{source}:{number}')
+        ordered = _ORDERED.match(line)
+        if ordered:
+            counter = int(ordered.group(1))
+            item.ref = (f'{heading_number}.{counter}'
+                        if heading_number else str(counter))
+        else:
+            counter += 1
+            if heading_number:
+                item.ref = f'{heading_number}.{counter}'
+        items.append(item)
+    return _with_refs(items)
+
+
+def _with_refs(items: list[model.PunchlistItem]) -> list[model.PunchlistItem]:
+    """Gives every item a reference: the plan's own number, else its place.
+
+    The plan's numbers are used only if every item has one and they are all
+    different; otherwise (two lists that each start at 1, or bullets with no
+    number) the items are simply numbered 1, 2, 3 in order, so a reference
+    always points at exactly one row.
+    """
+    refs = [item.ref for item in items]
+    if all(refs) and len(set(refs)) == len(refs):
+        return items
+    for position, item in enumerate(items, start=1):
+        item.ref = str(position)
     return items
 
 

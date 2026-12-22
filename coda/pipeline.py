@@ -87,15 +87,18 @@ class _Round:
       releasing: True if Coda is giving up on this claim (never in shadow).
       shadow: True if Coda is only recording what it would have done.
       judge_cache: Model opinions already obtained, kept in the session.
-      summary: What the person was told about a claim that did not block, in
-        plain words ('' when the claim blocked).
+      summary: The table the person was shown for a claim that did not
+        block ('' when the claim blocked).
+      table_state: {reference: status} for that table, so the next claim can
+        say "nothing changed"; None when the claim blocked.
     """
 
     __slots__ = ('items', 'key', 'plan', 'verdicts', 'report', 'elapsed',
-                 'releasing', 'shadow', 'judge_cache', 'summary')
+                 'releasing', 'shadow', 'judge_cache', 'summary',
+                 'table_state')
 
     def __init__(self, items, key, plan, verdicts, report, elapsed,
-                 releasing, shadow, judge_cache, summary):
+                 releasing, shadow, judge_cache, summary, table_state):
         self.items = items
         self.key = key
         self.plan = plan
@@ -106,6 +109,7 @@ class _Round:
         self.shadow = shadow
         self.judge_cache = judge_cache
         self.summary = summary
+        self.table_state = table_state
 
 
 def run(event: claude_code.StopEvent, deps: Deps | None = None) -> Outcome:
@@ -161,7 +165,10 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
     judge_cache = dict(record['judge_cache'])
     verdicts = deps.judge(items, verdicts, context, judge_cache)
     elapsed = deps.monotonic() - start
-    said = summary_module.summarize(items, verdicts, elapsed, context.notes)
+    full = summary_module.summarize(items, verdicts, elapsed, context.notes)
+    shown = summary_module.summarize(
+        items, verdicts, elapsed, context.notes,
+        previous=record['last_table'] or None)
 
     report = report_module.Report(items, verdicts, record['last_verdicts'])
     budget_hit = record['spent_seconds'] + elapsed >= budget
@@ -170,13 +177,15 @@ def _run(event: claude_code.StopEvent, deps: Deps) -> Outcome:
                  and not shadow)
     checked = _Round(items, key, resolution.plan, verdicts, report, elapsed,
                      releasing, shadow, judge_cache,
-                     '' if report.blockers else said)
+                     '' if report.blockers else full,
+                     None if report.blockers else
+                     summary_module.statuses(items, verdicts))
     emit_release = _record_round(store, event, checked)
 
     if shadow:
         return Outcome()
     if not report.blockers:
-        return _line(config.telemetry, said)
+        return _line(config.telemetry, shown)
     if releasing:
         if not emit_release:
             return Outcome()
@@ -211,6 +220,8 @@ def _record_round(store: session.SessionStore,
         if checked.shadow:
             return  # No rounds, no time spent, no release: nothing changes.
         rec['last_verdicts'] = checked.report.snapshot
+        if checked.table_state is not None:
+            rec['last_table'] = checked.table_state
         rec['last_unmet'] = checked.report.unmet_texts()
         rec['spent_seconds'] += checked.elapsed
         if not checked.report.blockers:

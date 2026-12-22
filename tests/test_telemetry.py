@@ -92,15 +92,14 @@ def test_a_checked_claim_that_passes_says_so(coda_env, event, loud):
     deps = helpers.make_deps(helpers.make_items('a', 'b'), helpers.all_met)
     line = _says(pipeline.run(event, deps))
     assert line.startswith('Coda checked the work against the plan')
-    assert 'Confirmed' in line
+    assert '2 of 2 done' in line
 
 
 def test_counts_cover_met_uncheckable_and_noted_items(coda_env, event, loud):
     deps = helpers.make_deps(helpers.make_items('a', 'b', 'c'), _mixed)
     line = _says(pipeline.run(event, deps))
-    assert 'Confirmed: a' in line
-    assert 'Worth a look, but not blocking' in line
-    assert "Couldn't check 1 item" in line
+    assert '2 of 3 done' in line and "1 couldn't be told" in line
+    assert 'nothing in it Coda can look up' in line
     assert 'all met' not in line         # Never claimed when it is not true.
 
 
@@ -192,7 +191,7 @@ def test_a_model_opinion_is_part_of_the_one_summary(coda_env, event, loud):
     deps.judge = judge
     line = _says(pipeline.run(event, deps))
     assert line.startswith('Coda checked the work')
-    assert "Doesn't look done" in line and 'still called x' in line
+    assert 'Not done' in line and 'still called x' in line
 
 
 # --- the hook entry point ---------------------------------------------------

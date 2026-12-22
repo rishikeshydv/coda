@@ -159,7 +159,8 @@ def test_a_plan_written_from_the_root_is_met_from_a_package_folder(
                                   "I've finished. All tests pass.")
     parsed = helpers.parse_stdout(pipeline.run(event, deps))
     assert 'decision' not in parsed                      # Not blocked.
-    assert 'Confirmed' in parsed['systemMessage']
+    assert 'Done' in parsed['systemMessage']
+    assert 'checked' in parsed['systemMessage']
 
 
 def test_coda_check_works_from_a_package_folder(monorepo, tmp_path, capsys):

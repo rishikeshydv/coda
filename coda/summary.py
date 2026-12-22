@@ -1,9 +1,11 @@
-"""Turns a checked claim into a few plain sentences for the person.
+"""Turns a checked claim into a table the person can read at a glance.
 
-The person reads this in the terminal after the agent says it is done, so it
-leads with what was confirmed, names each thing in the plan's own words, and
-gives a reason for everything Coda did not or could not check. It never says
-"all met" unless that is true, and it never shows item numbers or status codes.
+The person reads this in the terminal after the agent says it is done. Every
+item in the plan gets one row: its number (the plan's own where it has one),
+what the plan asked, whether it is done, and how Coda knows (a check Coda ran,
+or Claude's read of the code). A row that is not done, or that Coda could not
+tell, says why on the line beneath. It never says "all done" unless that is
+true.
 
 The same text is saved in the session record, so `coda log` shows what was
 shown.
@@ -12,16 +14,25 @@ shown.
 from __future__ import annotations
 
 import re
+import textwrap
+from typing import NamedTuple
 
+DONE = 'Done'
+NOT_DONE = 'Not done'
+UNSURE = "Couldn't tell"
+NOT_APPLICABLE = 'n/a'
+
+DEFAULT_WIDTH = 100
 _MAX_LABEL_CHARS = 70
 _MAX_LISTED = 3
+_GAP = '  '
 
 # (text found in the checker's own words, how to say it to a person).
 _SKIPPED_PHRASES = (
     ('shell operator', "it chains commands (&& or pipes), which Coda doesn't "
-                       'run'),
-    ('keeps running', "it starts a server that never stops, so Coda didn't "
-                      'run it'),
+                       'run here'),
+    ('keeps running', "it starts a server, which Coda runs only for a plan "
+                      'you approved'),
     ('destructive or networked', "it could change things or use the "
                                  "network, so Coda didn't run it"),
     ('changes state or uses the network', "it could change things or use the "
@@ -30,7 +41,19 @@ _SKIPPED_PHRASES = (
     ('no test command', "Coda couldn't tell how this project runs its tests"),
     ('disabled', 'running commands is turned off'),
     ('is public API', "it's public API, so no caller is expected"),
+    ('not from a plan you approved', "it isn't from a plan you approved, so "
+                                     "Coda didn't run it"),
 )
+
+
+class Row(NamedTuple):
+    """One line of the table."""
+
+    ref: str
+    text: str
+    status: str
+    how: str
+    note: str
 
 
 def label(text: str) -> str:
@@ -43,8 +66,7 @@ def label(text: str) -> str:
       The text on one line, without markdown emphasis or backticks, cut at a
       word boundary.
     """
-    plain = re.sub(r'\*\*|__|`', '', ' '.join(text.split()))
-    plain = re.sub(r'^[^\w(]+', '', plain)
+    plain = _plain(text)
     if len(plain) <= _MAX_LABEL_CHARS:
         return plain.rstrip('.')
     cut = plain[:_MAX_LABEL_CHARS].rsplit(' ', 1)[0].rstrip(',;:. (')
@@ -59,94 +81,140 @@ def names(texts: list[str]) -> str:
     return f'{joined} (and {more} more)' if more > 0 else joined
 
 
+def rows(items: list, verdicts: list) -> list[Row]:
+    """Builds one table row per item that has a verdict.
+
+    Args:
+      items: The punchlist.
+      verdicts: One verdict per item.
+
+    Returns:
+      The rows, in plan order.
+    """
+    by_id = {verdict.item_id: verdict for verdict in verdicts}
+    return [_row(item, by_id[item.id]) for item in items
+            if item.id in by_id]
+
+
+def statuses(items: list, verdicts: list) -> dict[str, str]:
+    """Returns {reference: status} so a later claim can tell what changed."""
+    return {row.ref: row.status for row in rows(items, verdicts)}
+
+
 def summarize(items: list, verdicts: list, elapsed: float,
-              notes: list[str] | None = None) -> str:
+              notes: list[str] | None = None,
+              previous: dict[str, str] | None = None,
+              width: int = DEFAULT_WIDTH) -> str:
     """Describes a claim that was checked and did not block.
 
     Args:
       items: The punchlist.
       verdicts: One verdict per item.
       elapsed: Seconds the checks took.
-      notes: Extra sentences to add (for example, that the model could not be
+      notes: Extra sentences to add (for example, that Claude could not be
         asked).
+      previous: The statuses shown for the previous claim in this session. If
+        nothing changed, a single line says so instead of repeating the table.
+      width: The width to fit the table into.
 
     Returns:
-      A few short lines of plain text.
+      The text to show.
     """
-    by_id = {verdict.item_id: verdict for verdict in verdicts}
-    met, off, noted, tried, prose = [], [], [], [], []
-    liked, disliked, unsure = [], [], []
-    for item in items:
-        verdict = by_id.get(item.id)
-        if verdict is None:
-            continue
-        opinion = getattr(verdict, 'opinion', '')
-        if opinion:
-            {'met': liked, 'unmet': disliked}.get(
-                opinion, unsure).append((item, verdict))
-        elif verdict.status == 'met':
-            met.append(item)
-        elif verdict.status == 'unmet':
-            off.append((item, verdict))
-        elif verdict.status == 'advisory':
-            noted.append((item, verdict))
-        elif not item.checks:
-            prose.append(item)
-        else:  # It had a check, but the check could not decide.
-            tried.append((item, verdict))
-
+    table_rows = rows(items, verdicts)
     took = f' ({elapsed:.0f}s)' if elapsed >= 2 else ''
+    if not table_rows:
+        return '\n'.join(
+            [f'Coda checked the work against the plan{took}.',
+             'There was nothing in it that Coda could check.']
+            + list(notes or []))
+    counts = _counts(table_rows)
+    if previous is not None and previous == statuses(items, verdicts):
+        return '\n'.join(
+            [f'Coda checked again{took}: nothing changed since the last '
+             f'check. {_footer(counts, len(table_rows))}']
+            + list(notes or []))
     lines = [f'Coda checked the work against the plan{took}.']
-    if met:
-        lines.append(f'Confirmed: {names([item.text for item in met])}.')
-    if off:
-        lines.append(
-            f'Possibly not done: {_listed(off, _unmet_reason)}. Coda is '
-            "only inferring that from the plan, so it didn't block.")
-    if noted:
-        lines.append('Worth a look, but not blocking: '
-                     f'{_listed(noted, lambda item, v: _short(v.observed))}.')
-    if tried:
-        lines.append(f"Couldn't verify: {_listed(tried, _why_not)}.")
-    if prose:
-        lines.append(_prose_line(len(prose)))
-    if liked or disliked or unsure:
-        lines.append(_opinion_line(liked, disliked, len(unsure)))
+    lines.extend(_table(table_rows, width))
+    lines.append(_footer(counts, len(table_rows)))
     lines.extend(notes or [])
-    if len(lines) == 1:
-        lines.append('There was nothing in it that Coda could check.')
     return '\n'.join(lines)
 
 
-def _listed(pairs: list, reason) -> str:
-    shown = pairs[:_MAX_LISTED]
-    parts = [f'{label(item.text)} ({reason(item, verdict)})'
-             for item, verdict in shown]
-    more = len(pairs) - len(shown)
-    text = '; '.join(parts)
-    return f'{text}; and {more} more' if more > 0 else text
+def _row(item, verdict) -> Row:
+    ref = item.ref or item.id
+    text = _plain(item.text)
+    opinion = getattr(verdict, 'opinion', '')
+    if opinion:
+        status = {'met': DONE, 'unmet': NOT_DONE,
+                  'n/a': NOT_APPLICABLE}.get(opinion, UNSURE)
+        return Row(ref, text, status, 'Claude',
+                   '' if opinion == 'met' else _opinion_why(verdict))
+    if verdict.status == 'met':
+        return Row(ref, text, DONE, 'checked', '')
+    if verdict.status == 'advisory':
+        return Row(ref, text, DONE, 'checked', _short(verdict.observed))
+    if verdict.status == 'unmet':
+        return Row(ref, text, UNSURE, '-',
+                   f'looks missing ({_unmet_reason(item, verdict)}); not '
+                   'confirmed')
+    if verdict.status == 'error' or item.checks:
+        return Row(ref, text, UNSURE, '-', _why_not(item, verdict))
+    return Row(ref, text, UNSURE, '-',
+               'nothing in it Coda can look up, and Claude was not asked')
 
 
-def _prose_line(count: int) -> str:
-    if count == 1:
-        return ("Couldn't check 1 item: it describes code or behaviour, with "
-                'nothing in it Coda can look up.')
-    return (f"Couldn't check {count} items: they describe code or behaviour, "
-            'with nothing in them Coda can look up.')
+def _counts(table_rows: list[Row]) -> dict[str, int]:
+    counts = {DONE: 0, NOT_DONE: 0, UNSURE: 0, NOT_APPLICABLE: 0}
+    for row in table_rows:
+        counts[row.status] += 1
+    return counts
 
 
-def _opinion_line(liked: list, disliked: list, unsure: int) -> str:
-    reviewed = len(liked) + len(disliked) + unsure
-    noun = 'item' if reviewed == 1 else 'items'
-    verb = 'looks' if len(liked) == 1 else 'look'
-    text = (f'Claude read the changes for {reviewed} descriptive {noun}: '
-            f'{len(liked)} {verb} done')
-    if unsure:
-        text += f", and Claude couldn't tell for {unsure}"
-    if disliked:
-        listed = _listed(disliked, lambda item, v: _opinion_why(v))
-        text += f". Doesn't look done: {listed}"
-    return text + '.'
+def _footer(counts: dict[str, int], total: int) -> str:
+    applicable = total - counts[NOT_APPLICABLE]
+    parts = [f'{counts[DONE]} of {applicable} done']
+    if counts[NOT_DONE]:
+        parts.append(f'{counts[NOT_DONE]} not done')
+    if counts[UNSURE]:
+        parts.append(f"{counts[UNSURE]} couldn't be told")
+    if counts[NOT_APPLICABLE]:
+        parts.append(f'{counts[NOT_APPLICABLE]} not applicable')
+    return ', '.join(parts) + '.'
+
+
+def _table(table_rows: list[Row], width: int) -> list[str]:
+    ref_width = max(1, max(len(row.ref) for row in table_rows))
+    status_width = max(len(row.status) for row in table_rows)
+    how_width = max(len(row.how) for row in table_rows)
+    text_width = max(24, width - ref_width - status_width - how_width
+                     - 3 * len(_GAP) - 2)
+    head = _cells('#', 'What the plan asked', 'Status', 'How', ref_width,
+                  text_width, status_width)
+    lines = [head]
+    for row in table_rows:
+        lines.append(_cells(row.ref, _clip(row.text, text_width), row.status,
+                            row.how, ref_width, text_width, status_width))
+        if row.note:
+            indent = ' ' * (2 + ref_width + len(_GAP))
+            wrapped = textwrap.wrap(row.note, max(20, width - len(indent) - 3))
+            for number, piece in enumerate(wrapped):
+                lead = '-> ' if number == 0 else '   '
+                lines.append(f'{indent}{lead}{piece}')
+    return lines
+
+
+def _cells(ref, text, status, how, ref_width, text_width, status_width) -> str:
+    return '  ' + _GAP.join([ref.ljust(ref_width), text.ljust(text_width),
+                             status.ljust(status_width), how]).rstrip()
+
+
+def _clip(text: str, width: int) -> str:
+    return text if len(text) <= width else text[:width - 3].rstrip() + '...'
+
+
+def _plain(text: str) -> str:
+    plain = re.sub(r'\*\*|__|`', '', ' '.join(text.split()))
+    return re.sub(r'^[^\w(]+', '', plain)
 
 
 def _opinion_why(verdict) -> str:

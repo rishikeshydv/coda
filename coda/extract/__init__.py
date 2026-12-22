@@ -27,8 +27,27 @@ def punchlist_for(
     extractor = extractor or extractor_module.Extractor()
     items = []
     if resolution.plan:
-        items += extractor.extract(resolution.plan.text, resolution.plan.path)
+        approved = resolution.plan.binding == 'approved'
+        for item in extractor.extract(resolution.plan.text,
+                                      resolution.plan.path):
+            item.trusted = approved
+            items.append(item)
     for number, ticket in enumerate(resolution.tickets, start=1):
-        items += extractor.extract(ticket.text, ticket.path,
-                                   id_prefix=f't{number}.')
+        for position, item in enumerate(
+                extractor.extract(ticket.text, ticket.path,
+                                  id_prefix=f't{number}.'), start=1):
+            item.ref = f'{number}.{position}'
+            items.append(item)
+    if not resolution.tickets and resolution.plan:
+        return items
+    return _renumber_when_mixed(items, bool(resolution.plan))
+
+
+def _renumber_when_mixed(items: list[model.PunchlistItem],
+                         has_plan: bool) -> list[model.PunchlistItem]:
+    """Keeps references unique when a plan and tickets are shown together."""
+    if not has_plan:
+        return items
+    for position, item in enumerate(items, start=1):
+        item.ref = str(position)
     return items

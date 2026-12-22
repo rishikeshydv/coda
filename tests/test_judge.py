@@ -307,7 +307,7 @@ def test_an_unmet_opinion_reaches_the_person_and_never_the_agent(
                                confidence='derived')
     message = helpers.parse_stdout(pipeline.run(event, _deps_with_judge(items)))
     assert 'decision' not in message               # The agent is not blocked.
-    assert "Doesn't look done" in message['systemMessage']
+    assert 'Not done' in message['systemMessage']
     assert 'still called x' in message['systemMessage']
 
 
@@ -318,8 +318,9 @@ def test_a_met_opinion_is_counted_without_a_warning(coda_env, event,
                                confidence='derived')
     message = helpers.parse_stdout(pipeline.run(
         event, _deps_with_judge(items, opinion='met')))
-    assert '1 looks done' in message['systemMessage']
-    assert "Doesn't look done" not in message['systemMessage']
+    assert 'Done' in message['systemMessage']
+    assert 'Claude' in message['systemMessage']
+    assert 'Not done' not in message['systemMessage']
 
 
 def test_what_was_shown_is_recorded_and_shown_by_coda_log(
@@ -329,9 +330,9 @@ def test_what_was_shown_is_recorded_and_shown_by_coda_log(
                                confidence='derived')
     pipeline.run(event, _deps_with_judge(items))
     record = session.SessionStore(paths.coda_home()).load(event.session_id)
-    assert "Doesn't look done" in record['history'][-1]['summary']
+    assert 'Not done' in record['history'][-1]['summary']
     assert cli.main(['log']) == 0
-    assert "Doesn't look done" in capsys.readouterr().out
+    assert 'Not done' in capsys.readouterr().out
 
 
 def test_in_shadow_mode_the_summary_is_recorded_but_nothing_is_shown(
