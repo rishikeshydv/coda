@@ -12,7 +12,7 @@ The checkers (artifact, reachability, sensitivity) talk only to this
 contract, so they never change when a language is added. A new language still
 needs a few small edits outside its own module (`_NAMES` here, the extension
 and build-file lists in `langs.py`, the tool list in `cli.py`, and the tests
-that count languages); the README's "Adding a language" lists them all.
+that count languages); docs/LANGUAGES.md "Adding a language" lists them all.
 
 None of these are full compilers. Python uses `ast`. The other three use a
 tokenizer that skips comments and string literals (so a name that appears

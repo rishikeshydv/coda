@@ -13,6 +13,6 @@ bullet that triggered it.
 
 - [ ] The suite passes (`python3 -m pytest`)
 - [ ] A test covers the change
-- [ ] Docs updated (README, CONTEXT.md, an ADR if the decision is surprising)
+- [ ] Docs updated (README or docs/, CONTEXT.md, an ADR if the decision is surprising)
 - [ ] `AUDIT.md` regenerated, if extraction, checks or reporting changed
 - [ ] Follows [CONTRIBUTING.md](../CONTRIBUTING.md); targets `main`

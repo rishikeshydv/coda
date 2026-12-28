@@ -37,16 +37,16 @@ standard library only on the hook path) are not negotiable.
   only development dependency.
 - The vocabulary (claim, item, verdict, blocker, round, release) is in
   [CONTEXT.md](CONTEXT.md). Use those words in code, messages and docs.
-- Where things live is in the README's [Development](README.md#development)
-  section.
+- Where things live is in the Layout section of [AGENTS.md](AGENTS.md)
+  (and the README's [Development](README.md#development) has the setup).
 
 ## Finding work
 
 - Look at open [issues](https://github.com/rishikeshydv/coda/issues).
   <!-- TODO(docs): create a `good first issue` label and link its search. -->
 - A new language reader is a self-contained task. It is one new module plus a
-  few small edits elsewhere; the README's
-  [Adding a language](README.md#adding-a-language) lists every file, and
+  few small edits elsewhere; the
+  [Adding a language](docs/LANGUAGES.md#adding-a-language) lists every file, and
   `coda/languages/go.py` is the closest model.
 - Documentation fixes are always welcome.
 
@@ -59,7 +59,7 @@ standard library only on the hook path) are not negotiable.
    cd coda
    ```
 
-2. Set up as described in the README's [Development](README.md#development)
+2. Set up as described in the Layout section of [AGENTS.md](AGENTS.md)
    section (`python3 -m pip install pytest`).
 3. Create a branch from `main` (naming below).
 4. Make your change, with tests. A behaviour change needs a test that fails
